@@ -454,13 +454,9 @@ private fun ManagedSources(
         entries.mapNotNull { packagesBySource[it.source.name]?.id }
             .groupingBy { it }.eachCount().filterValues { it > 1 }.keys
     }
-    val filtering = query.isNotBlank() || filter != DesktopSourceEnabledFilter.ALL || !activeFacets.isEmpty
-    // Same lifetime rule as Android's `expandedPackageIdList`: only explicitly opened groups are remembered.
+    // Same lifetime rule as Android's `expandedPackageIdList`: only explicitly opened groups are remembered, and a
+    // filter never opens a group on its own — the user keeps control of the collapse state.
     var expandedPackages by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(emptyList<String>()) }
-    // A filtered list shows the matching sources of every remaining group, like Android's unified sources tab.
-    androidx.compose.runtime.LaunchedEffect(filtering, groupPackageIds) {
-        if (filtering) expandedPackages = (expandedPackages + groupPackageIds).distinct()
-    }
     val collapsedPackageIds = remember(groupPackageIds, expandedPackages) {
         groupPackageIds - expandedPackages.toSet()
     }
@@ -597,12 +593,37 @@ private fun ManagedSources(
                         is DesktopSourceListRow.PackageHeader -> {
                             val members = row.members
                             val memberNames = members.mapTo(LinkedHashSet(members.size)) { it.source.name }
+                            // Android keeps the collapse arrow in selection mode too, so the group can still be
+                            // folded while batch-selecting; the button consumes its tap and never toggles the
+                            // group's checkbox.
+                            val expandToggle: @Composable () -> Unit = {
+                                TextButton(
+                                    onClick = {
+                                        expandedPackages = if (row.packageInfo.id in expandedPackages) {
+                                            expandedPackages - row.packageInfo.id
+                                        } else {
+                                            expandedPackages + row.packageInfo.id
+                                        }
+                                    },
+                                    enabled = enabled,
+                                    modifier = Modifier.testTag("source-package-toggle:${row.packageInfo.id}"),
+                                ) {
+                                    Text(
+                                        if (row.collapsed) {
+                                            desktopText("extensions.showSources", members.size)
+                                        } else {
+                                            desktopText("extensions.hideSources", members.size)
+                                        },
+                                    )
+                                }
+                            }
                             if (selecting) {
                                 // Android's package header doubles as a checkbox for the whole group.
                                 val allMembersSelected = memberNames.all { it in selected }
                                 SettingsActionRow(
                                     title = row.packageInfo.label,
                                     summary = AndroidStrings.format("extension_source_count", members.size),
+                                    verticalPadding = 6.dp,
                                     modifier = Modifier
                                         .toggleable(
                                             value = allMembersSelected,
@@ -615,6 +636,7 @@ private fun ManagedSources(
                                         .testTag("source-package-selected:${row.packageInfo.id}"),
                                 ) {
                                     Checkbox(checked = allMembersSelected, onCheckedChange = null, enabled = enabled)
+                                    expandToggle()
                                 }
                             } else {
                                 SettingsActionRow(
@@ -623,25 +645,7 @@ private fun ManagedSources(
                                     verticalPadding = 6.dp,
                                     modifier = Modifier.testTag("source-package:${row.packageInfo.id}"),
                                 ) {
-                                    TextButton(
-                                        onClick = {
-                                            expandedPackages = if (row.packageInfo.id in expandedPackages) {
-                                                expandedPackages - row.packageInfo.id
-                                            } else {
-                                                expandedPackages + row.packageInfo.id
-                                            }
-                                        },
-                                        enabled = enabled,
-                                        modifier = Modifier.testTag("source-package-toggle:${row.packageInfo.id}"),
-                                    ) {
-                                        Text(
-                                            if (row.collapsed) {
-                                                desktopText("extensions.showSources", members.size)
-                                            } else {
-                                                desktopText("extensions.hideSources", members.size)
-                                            },
-                                        )
-                                    }
+                                    expandToggle()
                                 }
                             }
                         }

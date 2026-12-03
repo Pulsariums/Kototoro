@@ -273,18 +273,6 @@ internal fun DesktopMorePanel(controller: DesktopController, enabled: Boolean, o
                         state.language?.let { tag -> DesktopLanguages.bundled.firstOrNull { it.tag == tag }?.nativeName ?: tag }
                             ?: desktopText("more.languageSystem"),
                         enabled, { dialog = DesktopMoreDialog.LANGUAGE }, testTag = "language")
-                    SettingsRowDivider()
-                    SettingsValueRow(AndroidStrings["pref_details_style_manga"], null,
-                        detailsStyleLabel(state.detailsStyleManga), enabled,
-                        { dialog = DesktopMoreDialog.DETAILS_STYLE_MANGA }, testTag = "details-style-manga")
-                    SettingsRowDivider()
-                    SettingsValueRow(AndroidStrings["pref_details_style_novel"], null,
-                        detailsStyleLabel(state.detailsStyleNovel), enabled,
-                        { dialog = DesktopMoreDialog.DETAILS_STYLE_NOVEL }, testTag = "details-style-novel")
-                    SettingsRowDivider()
-                    SettingsValueRow(AndroidStrings["pref_details_style_video"], null,
-                        detailsStyleLabel(state.detailsStyleVideo), enabled,
-                        { dialog = DesktopMoreDialog.DETAILS_STYLE_VIDEO }, testTag = "details-style-video")
                 }
                 DesktopTrackerSettings(controller, state, enabled)
             }

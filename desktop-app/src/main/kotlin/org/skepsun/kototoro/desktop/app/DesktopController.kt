@@ -1582,7 +1582,9 @@ class DesktopController(
         val previous = state.value
         val origin = if (previous.screen == DesktopScreen.DETAILS) previous.detailsOrigin
             else previous.screen.takeIf { it in DetailsOrigins }
-        val key = "${content.source.name}\u0000${content.id}\u0000${content.url}"
+        // The last tracker run is part of the key: a run may have learned new chapters for this work, so an entry
+        // cached before it is never served afterwards.
+        val key = "${content.source.name}\u0000${content.id}\u0000${content.url}\u0000${lastRun(LAST_TRACKER_RUN)}"
         val now = System.currentTimeMillis()
         val cached = if (refresh) null else synchronized(detailsCache) { detailsCache[key] }
             ?.takeIf { now - it.at < DETAILS_CACHE_TTL_MILLIS }
@@ -2235,7 +2237,8 @@ class DesktopController(
             logIds.forEach { session.storage.database.getTrackLogsDao().markAsRead(it) }
         }
         val content = requireNotNull(session.library.find(mangaId)) { desktopText("error.workNotFound") }
-        detailsOnIo(content)
+        // A feed entry is opened right after an update check: its chapter list must be the one the tracker just saw.
+        detailsOnIo(content, refresh = true)
         loadFeedOnIo()
     }
 
@@ -2292,7 +2295,7 @@ class DesktopController(
     fun continueTracked(mangaId: Long) = navigate {
         session.tracker.markSeen(mangaId)
         val content = requireNotNull(session.library.find(mangaId)) { desktopText("error.workNotFound") }
-        detailsOnIo(content)
+        detailsOnIo(content, refresh = true)
         startReading(DesktopReadingRequest.Chapter(null))
     }
 

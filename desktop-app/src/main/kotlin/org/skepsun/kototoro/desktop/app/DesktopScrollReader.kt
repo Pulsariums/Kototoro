@@ -63,11 +63,18 @@ internal fun DesktopScrollReader(controller: DesktopController, state: DesktopAp
         // The horizontal strip has no such switch on Android, so its pages stay flush.
         val gap = if (!horizontal && state.readerSettings.webtoonGaps) WEBTOON_PAGE_GAP_DP.dp else 0.dp
         val spacing = with(density) { gap.roundToPx() }
-        // The strip can be zoomed in: pages grow past the window across the strip and it pans in that direction. The restore key
-        // stays on the window width, so zooming keeps the position instead of replaying the saved one.
-        var zoom by remember { mutableFloatStateOf(1f) }
+        // The vertical strip scales about the width: a page fills the configured percentage of the window and its
+        // height follows, so the strip can shrink below the window as well as grow past it. The horizontal strip keeps
+        // its fit-to-height zoom. The restore key stays on the window width, so zooming keeps the position instead of
+        // replaying the saved one.
+        val verticalStrip = !horizontal
+        val baseZoom = if (verticalStrip) state.readerSettings.webtoonWidthScale else 1f
+        val minZoom = if (verticalStrip) MIN_WEBTOON_WIDTH_PERCENT / 100f else 1f
+        var zoom by remember(baseZoom) { mutableFloatStateOf(baseZoom) }
         val contentWidth = if (horizontal) width else (width * zoom).roundToInt().coerceAtLeast(1)
         val contentHeight = if (horizontal) (height * zoom).roundToInt().coerceAtLeast(1) else height
+        // A strip narrower than the window is centered in it; a wider one fills it and pans.
+        val stripOffset = if (verticalStrip) ((width - contentWidth) / 2).coerceAtLeast(0) else 0
         val layout: DesktopStripLayout = remember(state.pages, state.readerImages, state.readerGeometry, contentWidth, contentHeight,
             spacing, horizontal, reversed) {
             if (horizontal) DesktopHorizontalScrollLayout(state.pages, state.readerImages, width, contentHeight, spacing,
@@ -129,7 +136,7 @@ internal fun DesktopScrollReader(controller: DesktopController, state: DesktopAp
                 list.scrollBy(step)
             }
         }
-        var appliedZoom by remember { mutableFloatStateOf(1f) }
+        var appliedZoom by remember(baseZoom) { mutableFloatStateOf(baseZoom) }
         LaunchedEffect(zoom) {
             if (zoom == appliedZoom) return@LaunchedEffect
             val ratio = zoom / appliedZoom
@@ -332,10 +339,14 @@ internal fun DesktopScrollReader(controller: DesktopController, state: DesktopAp
                     }
                 } else {
                     Box(Modifier.fillMaxSize().padding(end = 16.dp).horizontalScroll(panState)) {
-                        LazyColumn(state = list, userScrollEnabled = !closing && restored,
-                            verticalArrangement = Arrangement.spacedBy(gap),
-                            modifier = Modifier.width(with(density) { contentWidth.toDp() }).fillMaxHeight()
-                                .testTag("reader-scroll-list"), content = pageContent)
+                        // A strip narrower than the window is centered by shifting it; the page geometry keeps its
+                        // own width, so this only moves the drawn strip.
+                        Box(Modifier.padding(start = with(density) { stripOffset.toDp() })) {
+                            LazyColumn(state = list, userScrollEnabled = !closing && restored,
+                                verticalArrangement = Arrangement.spacedBy(gap),
+                                modifier = Modifier.width(with(density) { contentWidth.toDp() }).fillMaxHeight()
+                                    .testTag("reader-scroll-list"), content = pageContent)
+                        }
                     }
                 }
                 if (controlsVisible) androidx.compose.runtime.CompositionLocalProvider(
@@ -343,17 +354,17 @@ internal fun DesktopScrollReader(controller: DesktopController, state: DesktopAp
                 ) {
                     org.skepsun.kototoro.reader.ui.compose.design.ReaderZoomControls(
                         onZoomIn = { zoom = (zoom * 1.25f).coerceAtMost(MAX_STRIP_ZOOM); focus.requestFocus() },
-                        onZoomOut = { zoom = (zoom / 1.25f).coerceAtLeast(1f); focus.requestFocus() },
+                        onZoomOut = { zoom = (zoom / 1.25f).coerceAtLeast(minZoom); focus.requestFocus() },
                         zoomInDescription = AndroidStrings["zoom_in"],
                         zoomOutDescription = AndroidStrings["zoom_out"],
                         zoomInEnabled = restored && zoom < MAX_STRIP_ZOOM,
-                        zoomOutEnabled = restored && zoom > 1f,
+                        zoomOutEnabled = restored && zoom > minZoom,
                         modifier = Modifier.align(Alignment.CenterEnd).padding(end = 16.dp),
                     ) {
                         Text("${(zoom * 100).roundToInt()}%",
                             style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
                             modifier = Modifier.clip(androidx.compose.foundation.shape.CircleShape)
-                                .clickable(enabled = restored) { zoom = 1f; focus.requestFocus() }
+                                .clickable(enabled = restored) { zoom = baseZoom; focus.requestFocus() }
                                 .padding(horizontal = 8.dp, vertical = 6.dp).testTag("reader-zoom"))
                     }
                 }

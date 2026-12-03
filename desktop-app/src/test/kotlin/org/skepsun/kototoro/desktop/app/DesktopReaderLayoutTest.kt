@@ -75,4 +75,16 @@ class DesktopReaderLayoutTest {
             assertEquals(2, rtl.turnIndex(true))
         }
     }
+
+    @Test
+    fun `webtoon width is a width percentage clamped between a tenth and double the window`() {
+        assertEquals(1f, DesktopReaderSettings().webtoonWidthScale, 1e-6f)
+        assertEquals(0.1f, DesktopReaderSettings(webtoonWidthPercent = 5).webtoonWidthScale, 1e-6f)
+        assertEquals(2f, DesktopReaderSettings(webtoonWidthPercent = 250).webtoonWidthScale, 1e-6f)
+        // The paged reader keeps its own scene scaling: the width percentage is ignored there.
+        val narrow = DesktopReaderLayout(pages, 7, images, DesktopReaderSettings(webtoonWidthPercent = 40), 0)
+        val full = DesktopReaderLayout(pages, 7, images, DesktopReaderSettings(webtoonWidthPercent = 100), 0)
+        assertEquals(full.indices, narrow.indices)
+        assertEquals(full.frame?.progress, narrow.frame?.progress)
+    }
 }

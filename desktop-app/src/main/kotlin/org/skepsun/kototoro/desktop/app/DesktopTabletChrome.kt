@@ -87,9 +87,13 @@ internal fun DesktopNavigationRail(controller: DesktopController, state: Desktop
     // edge. Windows keeps the labels on, since a desktop window has the height and "更多" reads better named.
     // The capsule gets a full-height sidebar surface behind it: the column it reserves must read as a panel, not as
     // an invisible strip that stops the page short of the window edge.
+    // The glass capsule refracts this panel, so the iOS branch keeps the container tone it was tuned against; the
+    // palette-derived tone belongs to the Material branch's own panels.
+    val panelColor = if (LocalDesktopInterfaceStyle.current == DesktopInterfaceStyle.IOS) iosGlassPanelColor()
+        else MaterialTheme.colorScheme.surfaceContainer
     Box(Modifier.fillMaxHeight()
         .width(DesktopVerticalBarEdgeGap * 2 + TabletVerticalBarControlWidth)
-        .background(MaterialTheme.colorScheme.surfaceContainer)
+        .background(panelColor)
         .testTag("tablet-navigation")) {
         TabletVerticalBar(destinations, selected, navigate, reselect,
             icon = { id, isSelected ->

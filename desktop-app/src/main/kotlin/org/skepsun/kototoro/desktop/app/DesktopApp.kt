@@ -122,7 +122,10 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
             org.skepsun.kototoro.core.ui.glass.LocalGlassTuning provides glassModel.tuning,
             LocalDesktopGlassEnabled provides glassModel.enabled) {
             Box(Modifier.fillMaxSize()) {
-                val headerPage = !reading && listState.screen !in OwnChromeScreens
+                // "more" is a master-detail page now: its sections and entries carry their own headings, and an
+                // entry page shown in place must not get a second title or a second back arrow above it.
+                val headerPage = !reading && listState.screen !in OwnChromeScreens &&
+                    listState.screen != DesktopScreen.MORE
                 // The progress line is not part of the bar: a load must not move the page's own bar and rows.
                 val rootBar = headerPage || challenge != null || (blockedSites.isNotEmpty() && !reading) ||
                     state.error != null

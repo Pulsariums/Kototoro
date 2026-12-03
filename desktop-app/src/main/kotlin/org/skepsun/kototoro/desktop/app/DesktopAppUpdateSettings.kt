@@ -30,12 +30,16 @@ internal fun DesktopAppUpdateSection(
     state: DesktopAppState,
     enabled: Boolean,
     onExitRequest: () -> Unit,
+    /** False when the section sits under a breadcrumb that already names it (the inline "more" entry). */
+    showTitle: Boolean = true,
 ) {
     val update = state.update
     val settings = update.settings
     Surface(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().testTag("settings-app-update")) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(desktopText("more.about"), style = MaterialTheme.typography.titleMedium)
+            if (showTitle) {
+                Text(desktopText("more.about"), style = MaterialTheme.typography.titleMedium)
+            }
             Text(desktopText("update.version", update.version.versionName.ifEmpty { "—" }),
                 style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("app-update-version"))
             if (org.skepsun.kototoro.desktop.runtime.DesktopUpdateTarget.current() == null) {

@@ -85,9 +85,9 @@ internal fun DesktopNavigationRail(controller: DesktopController, state: Desktop
     }
     // Android's tablet bar (iPhone Duo's vertical bar): destinations grouped in one capsule along the window's right
     // edge. Windows keeps the labels on, since a desktop window has the height and "更多" reads better named.
-    // The bar floats over the page instead of holding a full-height column: the host measures it at its own height,
-    // so the capsule sits in the top-right corner and the page runs to the window edge beneath it. No sidebar
-    // surface is drawn behind it — the capsule's own surface is the whole bar.
+    // The bar floats over the page instead of holding a full-height column: the host measures it at its own height
+    // and pins it to the bottom-right corner, so the capsule keeps the place it always had while the page runs to
+    // the window edge beneath it. No sidebar surface is drawn behind it — the capsule's own surface is the whole bar.
     Box(Modifier
         .width(DesktopRailReservedWidth)
         .testTag("tablet-navigation")) {
@@ -139,7 +139,7 @@ internal val DesktopVerticalBarEdgeGap = 8.dp
 
 /**
  * The width the floating bar takes from the window's right edge: its control column plus the gap on both sides.
- * Top bars keep this much free at their end so their buttons never sit under the capsule.
+ * Floating elements pinned to the bottom-right corner keep this much free so they never sit under the capsule.
  */
 internal val DesktopRailReservedWidth = DesktopVerticalBarEdgeGap * 2 + TabletVerticalBarControlWidth
 

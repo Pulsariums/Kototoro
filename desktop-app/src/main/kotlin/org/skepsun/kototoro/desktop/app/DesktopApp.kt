@@ -120,8 +120,6 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
                 // The navigation bar floats over the page now, so the page runs to the window's right edge and the
                 // bar's capsule covers the corner instead of reserving a column.
                 val pageEndPadding = 0.dp
-                // The capsule overlays the top-right corner, so the top bar keeps its width free of it.
-                val railInset = if (reading) 0.dp else DesktopRailReservedWidth
                 val headerPage = !reading && listState.screen !in OwnChromeScreens
                 // The progress line is not part of the bar: a load must not move the page's own bar and rows.
                 val rootBar = headerPage || challenge != null || (blockedSites.isNotEmpty() && !reading) ||
@@ -133,7 +131,7 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
                     // Native video/browser windows cannot be recorded into a layer.
                     recordBackdrop = !reading && listState.screen != DesktopScreen.BROWSER,
                     topBar = { if (rootBar) Column(Modifier.fillMaxWidth()
-                        .padding(start = pagePadding, end = pageEndPadding + railInset, top = pagePadding, bottom = 14.dp),
+                        .padding(start = pagePadding, end = pageEndPadding, top = pagePadding, bottom = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (headerPage) Header(listState, controller, !closing)
                     challenge?.let { pending ->
@@ -168,16 +166,20 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
                     // Pages with their own floating bar start it at this inset and scroll beneath it themselves; the
                     // others are placed below the bar.
                     val inset = if (rootBar) inner.calculateTopPadding() else pagePadding
-                    Box(Modifier.fillMaxSize().padding(start = pagePadding, end = pageEndPadding, bottom = pagePadding)
+                    // The page keeps its insets. The navigation bar and the details panel are laid over the whole page
+                    // area instead: the bar reaches the window's bottom edge, and the panel draws above it.
+                    val pageInsets = Modifier.fillMaxSize()
+                        .padding(start = pagePadding, end = pageEndPadding, bottom = pagePadding)
                         // A reader keeps its own floating toolbars, so a notice above it pushes it down instead.
                         .padding(top = if (listState.screen in OwnChromeScreens || listState.screen in ScrollUnderScreens) 0.dp
-                            else inset)) {
+                            else inset)
                     CompositionLocalProvider(LocalDesktopTopInset provides when (listState.screen) {
                         in OwnChromeScreens -> inset
                         in ScrollUnderScreens -> if (rootBar) inner.calculateTopPadding() else 0.dp
                         else -> 0.dp
                     }) {
                     Box(Modifier.fillMaxSize()) {
+                    Box(pageInsets) {
                         when (listState.screen) {
                             DesktopScreen.HOME -> DesktopHomePanel(controller, listState, !closing)
                             DesktopScreen.FEED -> DesktopFeedPanel(controller, listState, !closing)
@@ -220,7 +222,16 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
                             DesktopScreen.GLASS_SETTINGS -> DesktopGlassSettingsPage(controller, state)
                             DesktopScreen.MORE -> DesktopMorePanel(controller, !closing, onExitRequest)
                         }
-                        if (state.screen == DesktopScreen.DETAILS && state.detailsOrigin != null) {
+                    }
+                    // The vertical bar floats at the window's bottom-right corner, like Android's tablet bar, but takes
+                    // only its own height: measured unbounded, the capsule sits at the bottom edge with the same gap it
+                    // had as a column. Outside the capsule the page keeps its clicks and wheel.
+                    if (!reading) Box(Modifier.align(Alignment.BottomEnd).wrapContentHeight(unbounded = true)) {
+                        DesktopNavigationRail(controller, listState, !closing)
+                    }
+                    // Above the bar: a details panel opened from the right must cover the rail, never the reverse.
+                    if (state.screen == DesktopScreen.DETAILS && state.detailsOrigin != null) {
+                        Box(pageInsets) {
                             DesktopDetailsOverlay(controller, state, !state.busy && !closing)
                         }
                     }
@@ -230,20 +241,15 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
                 // Over everything, at the top edge, without taking room from the bars below it.
                 if (state.busy || closing) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopStart))
                 // Android's "captcha required" notification: a subtle corner pill so background challenges never push
-                // the top bar or page content down.
+                // the top bar or page content down. It sits left of the floating rail instead of under it.
                 if (blockedSites.isNotEmpty() && challenge == null && !reading) {
                     BlockedSitesCornerPill(
                         count = blockedSites.size,
                         onClick = { blockedDialogOpen = true },
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 20.dp),
+                        modifier = Modifier.align(Alignment.BottomEnd)
+                            .padding(end = 20.dp + DesktopRailReservedWidth, bottom = 20.dp),
                     )
                 }
-                }
-                // The vertical bar floats at the window's top-right corner, like Android's tablet bar. Measured at its
-                // own height (unbounded), so the capsule sits at the top instead of being pushed to the bottom by the
-                // column's flexible gap; outside the capsule the page keeps its clicks and wheel.
-                if (!reading) Box(Modifier.align(Alignment.TopEnd).wrapContentHeight(unbounded = true)) {
-                    DesktopNavigationRail(controller, listState, !closing)
                 }
             }
             // Transient notes used to live in the top bar and never cleared, so one removed repository kept

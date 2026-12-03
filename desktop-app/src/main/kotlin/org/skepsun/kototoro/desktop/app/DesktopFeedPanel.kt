@@ -98,7 +98,7 @@ internal fun DesktopFeedPanel(controller: DesktopController, state: DesktopAppSt
         modifier = Modifier.fillMaxSize().testTag("feed-panel"),
         backdropColor = Canvas, scrimColor = Canvas,
         topBar = {
-            Box(Modifier.fillMaxWidth().padding(top = inset, end = DesktopRailReservedWidth, bottom = 12.dp)) {
+            Box(Modifier.fillMaxWidth().padding(top = inset, bottom = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     TopBarTitleBlock(AndroidStrings["feed"])
                     Spacer(Modifier.weight(1f))

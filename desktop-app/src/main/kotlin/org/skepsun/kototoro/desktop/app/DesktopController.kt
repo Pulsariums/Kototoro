@@ -102,6 +102,11 @@ private const val LAST_APP_UPDATE_CHECK = "last_app_update_check"
 private const val NEXT_CHAPTER_LOOKAHEAD = 2
 /** First pages of the next chapter loaded with it. */
 private const val NEXT_CHAPTER_PAGES = 2
+/**
+ * A details fetch this recent answers an automatic open; anything older (and every explicit refresh) asks the source
+ * again, so opening the same work twice in a row does not pay for the same network round trip twice.
+ */
+private const val DETAILS_CACHE_TTL_MILLIS = 10L * 60 * 1000
 /** After a failed automatic upload, how long the timer waits before it tries the same server again. */
 private const val AUTO_BACKUP_RETRY_MILLIS = 10L * 60 * 1000
 /** The total image budget lives in the settings store Android keeps for Windows-only storage choices. */
@@ -547,6 +552,11 @@ class DesktopController(
     private var mirrorProbeJob: Job? = null
     /** The related-works request of the open details; a new details cancels the old one. */
     private var relatedJob: Job? = null
+    /** Details fetched lately, keyed by the work's source, id and address (see [DETAILS_CACHE_TTL_MILLIS]). */
+    private class CachedDetails(val content: SourceContent, val at: Long)
+    private val detailsCache = object : LinkedHashMap<String, CachedDetails>(16, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedDetails>?) = size > 16
+    }
     private var globalSearchJob: Job? = null
     private val searchPreferences = session.storage.preferences.open("desktop_search")
     /** Android's community ratings and comments (§206); its own flows, never the operation gate. */
@@ -1564,12 +1574,23 @@ class DesktopController(
 
     fun details(content: SourceContent) = navigate { detailsOnIo(content) }
 
-    private suspend fun detailsOnIo(content: SourceContent) {
+    /**
+     * An automatic open reuses a fetch younger than [DETAILS_CACHE_TTL_MILLIS], so the screen appears as soon as the
+     * library reads answer instead of after the source does; [refresh] and a stale entry still fetch and re-save.
+     */
+    private suspend fun detailsOnIo(content: SourceContent, refresh: Boolean = false) {
         val previous = state.value
         val origin = if (previous.screen == DesktopScreen.DETAILS) previous.detailsOrigin
             else previous.screen.takeIf { it in DetailsOrigins }
-        val details = session.sources.getDetails(content, SourceDetailsFetchMode.FORCE_REFRESH)
-        session.library.save(details)
+        val key = "${content.source.name}\u0000${content.id}\u0000${content.url}"
+        val now = System.currentTimeMillis()
+        val cached = if (refresh) null else synchronized(detailsCache) { detailsCache[key] }
+            ?.takeIf { now - it.at < DETAILS_CACHE_TTL_MILLIS }
+        val details = cached?.content ?: session.sources.getDetails(content, SourceDetailsFetchMode.FORCE_REFRESH)
+            .also { fetched ->
+                session.library.save(fetched)
+                synchronized(detailsCache) { detailsCache[key] = CachedDetails(fetched, now) }
+            }
         val favourite = session.library.isFavourite(details.id)
         val progress = session.library.progress(details.id)
         val chapterId = progress?.let { recoverHistoryChapterId(false, it.chapterId, it.parentChapterId,
@@ -2988,6 +3009,7 @@ class DesktopController(
     /** Frees every unprotected blob; saved chapters keep theirs, so offline reading still works afterwards. */
     fun clearImageCache() = action {
         val report = session.enforceImageBudget(imageBudgetMb(), clear = true)
+        DesktopCoverBitmaps.clear()
         mutableState.update { it.copy(imageCache = report, message =
             if (report.deletedFiles > 0) desktopText("downloads.imageCacheCleared", report.deletedFiles,
                 desktopCacheSize(report.deletedBytes))

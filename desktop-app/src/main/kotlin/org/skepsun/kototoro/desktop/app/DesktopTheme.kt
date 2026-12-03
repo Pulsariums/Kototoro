@@ -12,7 +12,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.core.ui.text.LocalUiStrings
 import org.skepsun.kototoro.core.ui.theme.*
@@ -41,6 +43,16 @@ enum class DesktopInterfaceStyle {
 internal val LocalDesktopInterfaceStyle = staticCompositionLocalOf { DesktopInterfaceStyle.MATERIAL }
 
 internal val LocalDesktopWindowWidth = staticCompositionLocalOf { 0.dp }
+
+/**
+ * Draws this layer [bleed] wider than its parent, into the strip the desktop host reserves for the floating rail.
+ * Used by fixed bars that must still end on the window's edge while the page's scrolling content keeps the inset.
+ */
+internal fun Modifier.desktopRailBleed(bleed: Dp = DesktopRailReservedWidth): Modifier = layout { measurable, constraints ->
+    val extra = bleed.roundToPx()
+    val placeable = measurable.measure(constraints.copy(maxWidth = constraints.maxWidth + extra))
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
 
 /** Material 3 has no `isLight`, and every dark/light branch here wants the chosen appearance, not a luminance guess. */
 internal val LocalDesktopDark = staticCompositionLocalOf { false }

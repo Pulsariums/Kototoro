@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
@@ -110,18 +111,17 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
         // Record the canvas before controls draw, so a glass surface never samples itself.
         Box(Modifier.matchParentSize().layerBackdrop(backdrop).background(Canvas).background(desktopCanvasBrush()))
         val glassModel by controller.glass.model.collectAsState()
+        // Android's floating top chrome: the page draws under it and scrolls beneath it; the bar (the generic
+        // header, the challenge and failure notices, the progress line) floats over the page.
+        val pagePadding = if (reading || listState.screen == DesktopScreen.HOME) 0.dp else 24.dp
+        // The root bar keeps the window's full width; only the page content stops clear of the floating rail.
+        val pageEndPadding = 0.dp
+        // The rail covers the page's right edge, so scrolling content gets this end inset; readers keep full width.
+        val contentRailEndPadding = if (reading) 0.dp else DesktopRailReservedWidth
         CompositionLocalProvider(LocalDesktopWindowWidth provides maxWidth, LocalDesktopBackdrop provides backdrop,
             org.skepsun.kototoro.core.ui.glass.LocalGlassTuning provides glassModel.tuning,
             LocalDesktopGlassEnabled provides glassModel.enabled) {
             Box(Modifier.fillMaxSize()) {
-                // Android's floating top chrome: the page draws under it and scrolls beneath it; the bar (the generic
-                // header, the challenge and failure notices, the progress line) floats over the page.
-                val pagePadding = if (reading || listState.screen == DesktopScreen.HOME) 0.dp else 24.dp
-                // Every fixed layer that can reach the window's right edge — the root top bar (its notice and the
-                // challenge card) and the page content under it — stops clear of the floating rail. The bar keeps
-                // the page's start padding and its start-aligned title; only its end edge moves.
-                // Readers hide the rail, so they keep the full width.
-                val contentRailEndPadding = if (reading) 0.dp else DesktopRailReservedWidth
                 val headerPage = !reading && listState.screen !in OwnChromeScreens
                 // The progress line is not part of the bar: a load must not move the page's own bar and rows.
                 val rootBar = headerPage || challenge != null || (blockedSites.isNotEmpty() && !reading) ||
@@ -133,7 +133,7 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
                     // Native video/browser windows cannot be recorded into a layer.
                     recordBackdrop = !reading && listState.screen != DesktopScreen.BROWSER,
                     topBar = { if (rootBar) Column(Modifier.fillMaxWidth()
-                        .padding(start = pagePadding, end = contentRailEndPadding, top = pagePadding, bottom = 14.dp),
+                        .padding(start = pagePadding, end = pageEndPadding, top = pagePadding, bottom = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (headerPage) Header(listState, controller, !closing)
                     challenge?.let { pending ->
@@ -168,9 +168,9 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
                     // Pages with their own floating bar start it at this inset and scroll beneath it themselves; the
                     // others are placed below the bar.
                     val inset = if (rootBar) inner.calculateTopPadding() else pagePadding
-                    // The page keeps its insets and stops short of the floating rail. The navigation bar and the
-                    // details panel are laid over the whole page area instead: the bar reaches the window's bottom
-                    // edge, and the panel draws above it.
+                    // The page keeps its insets and stops clear of the floating rail: rows scroll beside the capsule
+                    // instead of underneath it. The navigation bar and the details panel are laid over the whole page
+                    // area instead: the bar reaches the window's bottom edge, and the panel draws above it.
                     val pageInsets = Modifier.fillMaxSize()
                         .padding(start = pagePadding, end = contentRailEndPadding, bottom = pagePadding)
                         // A reader keeps its own floating toolbars, so a notice above it pushes it down instead.
@@ -236,7 +236,7 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
                     if (!reading) Box(Modifier.align(Alignment.BottomEnd)) {
                         DesktopNavigationRail(controller, listState, !closing)
                     }
-                    // Above the dim. pageInsets already stops clear of the rail, so the panel must not add the
+                    // Above the dim. pageInsets already stops clear of the rail, so the overlay does not add the
                     // reserved width a second time.
                     if (detailsOpen) {
                         Box(pageInsets) {
@@ -371,10 +371,11 @@ internal val LocalDesktopTopInset = androidx.compose.runtime.compositionLocalOf 
  */
 @Composable
 internal fun DesktopPageBar(bar: @Composable () -> Unit, modifier: Modifier = Modifier,
-    content: @Composable (PaddingValues) -> Unit) {
+    barBleed: Dp = 0.dp, content: @Composable (PaddingValues) -> Unit) {
     val inset = LocalDesktopTopInset.current
     // The scaffold takes its size from the caller, not from the page under the bar.
-    FloatingTopBarScaffold(modifier = modifier.fillMaxHeight(), backdropColor = Canvas, scrimColor = Canvas, topBar = {
+    FloatingTopBarScaffold(modifier = modifier.fillMaxHeight(), backdropColor = Canvas, scrimColor = Canvas,
+        topBarBleed = barBleed, topBar = {
         Box(Modifier.fillMaxWidth().padding(top = inset, bottom = 12.dp)) { bar() }
     }) { inner -> content(PaddingValues(top = inner.calculateTopPadding())) }
 }
@@ -582,7 +583,8 @@ private fun SourceResults(controller: DesktopController, state: DesktopAppState,
     // Android's floating results bar: the top bar, the search row and the tag chips float over the grid, which scrolls
     // beneath them.
     val inset = LocalDesktopTopInset.current
-    FloatingTopBarScaffold(modifier = Modifier.fillMaxSize(), backdropColor = Canvas, scrimColor = Canvas, topBar = {
+    FloatingTopBarScaffold(modifier = Modifier.fillMaxSize(), backdropColor = Canvas, scrimColor = Canvas,
+        topBarBleed = DesktopRailReservedWidth, topBar = {
     Column(Modifier.fillMaxWidth().padding(top = inset, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         // Android's source-results top bar: back, the source's name and the action capsule (sort, filters, settings).
         val orders = state.descriptor?.sortOrders.orEmpty()

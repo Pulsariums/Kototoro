@@ -84,7 +84,7 @@ internal fun DesktopExtensionsPanel(controller: DesktopController, closing: Bool
     }
     Column(Modifier.fillMaxSize().testTag("extensions-page"),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        Row(Modifier.desktopRailBleed().fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             ExtensionManagementTabs(
                 tabs = listOf(

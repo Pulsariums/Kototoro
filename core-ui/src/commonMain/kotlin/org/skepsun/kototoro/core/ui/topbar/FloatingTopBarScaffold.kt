@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -34,6 +35,8 @@ import org.skepsun.kototoro.core.ui.theme.LocalIsIosInterfaceStyle
  * [backdropColor] is painted beneath the recorded page so the glass refracts the page colour, not transparency.
  * [recordBackdrop] false leaves the page unrecorded (native video or browser windows); the bar then has no glass.
  * The page fills the scaffold without sizing it, so [modifier] has to give it a size (fillMaxSize, a weight).
+ * [topBarBleed] lets a host that insets its content (the desktop rail strip) draw the bar, its scrim and its glass
+ * controls that much wider than the scaffold; only the bar layers grow, the content keeps its inset.
  */
 @Composable
 fun FloatingTopBarScaffold(
@@ -42,6 +45,7 @@ fun FloatingTopBarScaffold(
     backdropColor: Color = MaterialTheme.colorScheme.background,
     scrimColor: Color = MaterialTheme.colorScheme.surface,
     recordBackdrop: Boolean = true,
+    topBarBleed: Dp = 0.dp,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -52,14 +56,20 @@ fun FloatingTopBarScaffold(
             drawContent()
         }
     })
+    // The bar can be wider than the scaffold when the host reserves a strip at the page's end (desktop rail).
+    val bleedPx = with(density) { topBarBleed.roundToPx() }
+    val barWidth = if (bleedPx > 0) Modifier.layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints.copy(maxWidth = constraints.maxWidth + bleedPx))
+        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    } else Modifier.fillMaxWidth()
     Box(modifier) {
         Box(Modifier.matchParentSize().then(if (recordBackdrop) Modifier.layerBackdrop(backdrop) else Modifier)) {
             CompositionLocalProvider(LocalLiquidGlassBackdrop provides null, LocalLiquidGlassLayerBackdrop provides null) {
                 content(PaddingValues(top = barHeight))
             }
         }
-        if (barHeight > 0.dp && recordBackdrop) FloatingTopBarScrim(barHeight, scrimColor)
-        Box(Modifier.align(Alignment.TopStart).fillMaxWidth().onSizeChanged { size ->
+        if (barHeight > 0.dp && recordBackdrop) FloatingTopBarScrim(barHeight, scrimColor, barWidth)
+        Box(Modifier.align(Alignment.TopStart).then(barWidth).onSizeChanged { size ->
             barHeight = with(density) { size.height.toDp() }
         }) {
             val shared = backdrop.takeIf { recordBackdrop }
@@ -75,12 +85,13 @@ fun FloatingTopBarScaffold(
  * iOS a lighter one so the glass controls carry the separation.
  */
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.FloatingTopBarScrim(barHeight: Dp, base: Color) {
+private fun androidx.compose.foundation.layout.BoxScope.FloatingTopBarScrim(barHeight: Dp, base: Color,
+    width: Modifier) {
     val ios = LocalIsIosInterfaceStyle.current
     ImmersiveEdgeGradient(
         height = barHeight,
         color = base.copy(alpha = if (ios) .74f else .96f),
         edge = ImmersiveEdge.TOP,
-        modifier = Modifier.align(Alignment.TopStart).fillMaxWidth(),
+        modifier = Modifier.align(Alignment.TopStart).then(width),
     )
 }

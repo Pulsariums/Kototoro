@@ -55,7 +55,7 @@ internal fun DesktopDownloadsPanel(controller: DesktopController, closing: Boole
             })
     }
     // The selection and batch rows float with the window's header; the usage rows lead the queue and scroll with it.
-    DesktopPageBar(modifier = Modifier.fillMaxSize(), bar = {
+    DesktopPageBar(modifier = Modifier.fillMaxSize(), barBleed = DesktopRailReservedWidth, bar = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (downloads.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {

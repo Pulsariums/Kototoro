@@ -116,7 +116,8 @@ internal fun DesktopMorePanel(controller: DesktopController, enabled: Boolean, o
                 }
             }
             Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
-            Box(Modifier.weight(1f).fillMaxHeight().padding(end = MoreRailInset)) {
+            // The page already ends at the rail inset (`pageInsets`), so the detail pane must not inset again.
+            Box(Modifier.weight(1f).fillMaxHeight()) {
                 AnimatedContent(
                     targetState = opened,
                     modifier = Modifier.fillMaxSize().clipToBounds(),
@@ -181,13 +182,6 @@ internal fun DesktopMorePanel(controller: DesktopController, enabled: Boolean, o
 private val MoreLevelDuration = 180
 private val MoreSiblingDuration = 170
 private val MoreSiblingShift = 14.dp
-
-/**
- * The window space the floating navigation rail takes on the right. It is the rail's control width (72dp); this
- * branch has no shared constant for it yet, so the page keeps its own copy. Replace it with the shared
- * `DesktopRailReservedWidth` once that lands, rather than keeping two numbers in sync by hand.
- */
-private val MoreRailInset = 72.dp
 
 /** The level-1 half of the page: the three sections, each one a row with the selection container behind it. */
 @Composable

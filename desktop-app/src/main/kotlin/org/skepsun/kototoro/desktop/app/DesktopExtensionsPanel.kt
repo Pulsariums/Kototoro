@@ -639,7 +639,7 @@ private fun ManagedSources(
                                     modifier = Modifier.testTag("source-package-toggle:${row.packageInfo.id}"),
                                 ) {
                                     Icon(
-                                        painter = SettingsMaterialIcons.KeyboardArrowDown,
+                                        imageVector = SettingsMaterialIcons.KeyboardArrowDown,
                                         contentDescription = AndroidStrings[if (row.collapsed) "expand" else "collapse"],
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.rotate(if (row.collapsed) -90f else 0f),

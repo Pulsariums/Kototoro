@@ -223,15 +223,17 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
                             DesktopScreen.MORE -> DesktopMorePanel(controller, !closing, onExitRequest)
                         }
                     }
+                    // The modal dim spans the whole page and swallows its clicks, so the right strip cannot fall
+                    // through to the page. It sits below the rail, so the capsule itself stays clickable.
+                    val detailsOpen = state.screen == DesktopScreen.DETAILS && state.detailsOrigin != null
+                    if (detailsOpen) DesktopDetailsScrim(!state.busy && !closing) { controller.dismissDetails() }
                     // The vertical bar floats at the window's bottom-right corner, like Android's tablet bar, and is
                     // only as tall as its capsule (the rail clamps that to the window). Outside the capsule the page
                     // keeps its clicks and wheel.
                     if (!reading) Box(Modifier.align(Alignment.BottomEnd)) {
                         DesktopNavigationRail(controller, listState, !closing)
                     }
-                    // Above the bar and clear of it: the details panel ends where the rail begins, so it covers the
-                    // page without hiding the capsule or leaving a half-covered strip of it clickable.
-                    val detailsOpen = state.screen == DesktopScreen.DETAILS && state.detailsOrigin != null
+                    // Above the dim, and clear of the rail: the panel surface ends 20dp left of the capsule.
                     if (detailsOpen) {
                         Box(pageInsets.padding(end = DesktopRailReservedWidth)) {
                             DesktopDetailsOverlay(controller, state, !state.busy && !closing)

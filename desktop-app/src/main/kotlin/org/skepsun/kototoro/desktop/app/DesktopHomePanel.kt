@@ -107,6 +107,7 @@ internal fun DesktopHomePanel(controller: DesktopController, state: DesktopAppSt
     FloatingTopBarScaffold(
         modifier = Modifier.fillMaxSize().testTag("home-panel"),
         backdropColor = Canvas, scrimColor = Canvas,
+        topBarWidth = Modifier.desktopRailBleed().fillMaxWidth(),
         topBar = {
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = inset + 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

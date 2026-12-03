@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.core.ui.text.LocalUiStrings
 import org.skepsun.kototoro.core.ui.theme.*
+import org.skepsun.kototoro.core.ui.topbar.bleedEnd
 import java.util.concurrent.TimeUnit
 
 /** The label is resolved per access, so a language switch relabels the buttons without a restart. */
@@ -41,6 +42,13 @@ enum class DesktopInterfaceStyle {
 internal val LocalDesktopInterfaceStyle = staticCompositionLocalOf { DesktopInterfaceStyle.MATERIAL }
 
 internal val LocalDesktopWindowWidth = staticCompositionLocalOf { 0.dp }
+
+/**
+ * Draws this layer `DesktopRailReservedWidth` wider than its parent, into the strip the desktop host reserves for
+ * the floating rail. Fixed bars use it so they still end on the window's edge while scrolling content keeps the
+ * inset. See [bleedEnd] for the clipping and overflow rules; never wrap this chain in a clipping container.
+ */
+internal fun Modifier.desktopRailBleed(): Modifier = bleedEnd(DesktopRailReservedWidth)
 
 /** Material 3 has no `isLight`, and every dark/light branch here wants the chosen appearance, not a luminance guess. */
 internal val LocalDesktopDark = staticCompositionLocalOf { false }

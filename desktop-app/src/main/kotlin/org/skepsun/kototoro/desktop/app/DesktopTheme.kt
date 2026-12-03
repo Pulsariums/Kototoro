@@ -128,12 +128,15 @@ internal fun desktopColorScheme(dark: Boolean, dynamicColor: Boolean = false): C
     val onVariant = if (dark) onSurface.toward(background, .22f) else onSurface.toward(background, .28f)
     val outline = onSurface.toward(background, .45f)
     val outlineVariant = if (dark) onSurface.toward(background, .72f) else onSurface.toward(background, .78f)
-    val primaryContainer = if (dark) surface.toward(primary, .20f) else background.toward(primary, .16f)
-    val onPrimaryContainer = if (dark) primary.toward(background, .55f) else primary.toward(onSurface, .45f)
-    val secondaryContainer = if (dark) surface.toward(secondary, .22f) else background.toward(secondary, .20f)
-    val onSecondaryContainer = if (dark) secondary.toward(background, .55f) else secondary.toward(onSurface, .45f)
-    val tertiaryContainer = if (dark) surface.toward(tertiary, .22f) else background.toward(tertiary, .18f)
-    val onTertiaryContainer = if (dark) tertiary.toward(background, .55f) else tertiary.toward(onSurface, .45f)
+    val primaryContainer = if (dark) surface.toward(primary, .16f) else background.toward(primary, .16f)
+    val secondaryContainer = if (dark) surface.toward(secondary, .16f) else background.toward(secondary, .20f)
+    val tertiaryContainer = if (dark) surface.toward(tertiary, .16f) else background.toward(tertiary, .18f)
+    // The on-colours are the container's opposite: a light tone in the dark scheme (from onSurface, the palette's
+    // light family), the accent itself in the light one. Painting them toward the background left ~1.4:1 in the
+    // dark scheme; the dark pairs now measure ~7.2:1 (primary/secondary/tertiary) and the light ones stay 6.5-7.3.
+    val onPrimaryContainer = if (dark) primary.toward(onSurface, .58f) else primary.toward(onSurface, .45f)
+    val onSecondaryContainer = if (dark) secondary.toward(onSurface, .58f) else secondary.toward(onSurface, .45f)
+    val onTertiaryContainer = if (dark) tertiary.toward(onSurface, .58f) else tertiary.toward(onSurface, .45f)
     return if (dark) darkColorScheme(
         primary = primary, onPrimary = onPrimary,
         primaryContainer = primaryContainer, onPrimaryContainer = onPrimaryContainer,
@@ -165,6 +168,19 @@ internal fun desktopColorScheme(dark: Boolean, dynamicColor: Boolean = false): C
         surfaceContainerHighest = surfaceContainerHighest,
         outline = outline, outlineVariant = outlineVariant,
     )
+}
+
+/**
+ * The ground behind an iOS glass panel. The glass controls are tinted by their own chrome colour, but the panel they
+ * float over is recorded into their backdrop, so it has to keep the tone the glass style was tuned against (Material's
+ * own container tone) instead of following the palette-derived containers the Material branch now uses.
+ */
+@Composable
+internal fun iosGlassPanelColor(): Color {
+    val dark = LocalDesktopDark.current
+    return remember(dark) {
+        (if (dark) darkColorScheme() else lightColorScheme()).surfaceContainer
+    }
 }
 
 /** Shared Android colour scheme, typography and shapes, so desktop screens and core-ui components agree. */

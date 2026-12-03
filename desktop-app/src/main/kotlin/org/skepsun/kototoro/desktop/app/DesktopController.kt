@@ -4183,8 +4183,7 @@ class DesktopController(
         if (state.value.screen == DesktopScreen.READER &&
             previous.copy(animation = settings.animation,
                 colorFilter = settings.colorFilter, background = settings.background, pageNumbers = settings.pageNumbers,
-                autoScrollSpeed = settings.autoScrollSpeed, tapGrid = settings.tapGrid,
-                webtoonWidthPercent = settings.webtoonWidthPercent) != settings) {
+                autoScrollSpeed = settings.autoScrollSpeed, tapGrid = settings.tapGrid) != settings) {
             pageOnIo(state.value.pageIndex)
         }
         // The preload window follows the switch at once, so turning it on drops the pages already queued around us

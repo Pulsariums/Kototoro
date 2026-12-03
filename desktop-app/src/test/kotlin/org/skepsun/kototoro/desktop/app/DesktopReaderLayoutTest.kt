@@ -87,4 +87,16 @@ class DesktopReaderLayoutTest {
         assertEquals(full.indices, narrow.indices)
         assertEquals(full.frame?.progress, narrow.frame?.progress)
     }
+
+    @Test
+    fun `strip zoom steps are relative to the configured width and clamped`() {
+        // A 50% wide strip zoomed to 100% has a 2x relative zoom; one step makes it 2.5x, not 1.25x.
+        assertEquals(2.5f, stripZoomMultiplier(1f, 1.25f, 0.5f, 0.1f), 1e-6f)
+        // Zooming out stops at the 10% floor.
+        assertEquals(0.1f / 0.6f, stripZoomMultiplier(0.12f, 0.8f, 0.6f, 0.1f), 1e-6f)
+        // Zooming in stops at the existing 4x ceiling.
+        assertEquals(MAX_STRIP_ZOOM / 0.6f, stripZoomMultiplier(3.9f, 1.25f, 0.6f, 0.1f), 1e-6f)
+        // The horizontal strip keeps its old floor: 1x is both the base and the minimum.
+        assertEquals(1f, stripZoomMultiplier(1f, 1f / 1.25f, 1f, 1f), 1e-6f)
+    }
 }

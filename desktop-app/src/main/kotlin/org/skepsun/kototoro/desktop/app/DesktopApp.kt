@@ -6,7 +6,8 @@ import org.skepsun.kototoro.core.ui.buttons.OutlinedButton
 import org.skepsun.kototoro.core.ui.buttons.TextButton
 import org.skepsun.kototoro.core.ui.progress.CircularProgressIndicator
 import org.skepsun.kototoro.core.ui.progress.LinearProgressIndicator
-import org.skepsun.kototoro.core.ui.topbar.SourceResultsTopBar
+import org.skepsun.kototoro.core.ui.topbar.SourceResultsActionRail
+import org.skepsun.kototoro.core.ui.topbar.TopBarTitleBlock
 import org.skepsun.kototoro.core.ui.topbar.FloatingTopBarScaffold
 import org.skepsun.kototoro.list.ui.compose.ContentCollectionError
 import org.skepsun.kototoro.list.ui.compose.ContentGridLoadingSkeleton
@@ -565,100 +566,27 @@ private fun Browse(controller: DesktopController, state: DesktopAppState, enable
 
 @Composable
 private fun SourceResults(controller: DesktopController, state: DesktopAppState, enabled: Boolean) {
-    if (state.selectedSource == null) {
+    val source = state.selectedSource
+    if (source == null) {
         EmptyPanel(desktopText("browse.worksEmptyTitle"), desktopText("browse.worksEmptyDetail"))
         return
     }
-    var query by remember(state.selectedSource.source.name, state.query) { mutableStateOf(state.query) }
+    var query by remember(source.source.name, state.query) { mutableStateOf(state.query) }
     if (state.filterDialogOpen) DesktopFilters(controller, state, query)
-    var tagCatalog by remember(state.selectedSource.source.name) { mutableStateOf(false) }
+    var tagCatalog by remember(source.source.name) { mutableStateOf(false) }
     val tagGroups = state.browseTagGroups.orEmpty()
     if (tagCatalog && tagGroups.isNotEmpty()) BrowseTagCatalog(tagGroups, state.browseTags, enabled,
         controller::toggleBrowseTag, { controller.clearBrowseTags() }, { tagCatalog = false })
-    // Android's floating results bar: the top bar, the search row and the tag chips float over the grid, which scrolls
-    // beneath them.
+    // Android's floating results bar keeps the search row and the tag chips over the grid; the source's own controls
+    // (back, sort, filters, settings) are the vertical strip on the right, so the page never draws beneath them.
     val inset = LocalDesktopTopInset.current
+    Row(Modifier.fillMaxSize()) {
+    Column(Modifier.weight(1f).fillMaxHeight()) {
     FloatingTopBarScaffold(modifier = Modifier.fillMaxSize(), backdropColor = Canvas, scrimColor = Canvas, topBar = {
     Column(Modifier.fillMaxWidth().padding(top = inset, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        // Android's source-results top bar: back, the source's name and the action capsule (sort, filters, settings).
-        val orders = state.descriptor?.sortOrders.orEmpty()
-        val popular = state.descriptor == null || "POPULARITY" in orders
-        val latest = "UPDATED" in orders
-        val currentOrder = state.browseOrder ?: state.descriptor?.defaultSortOrder.orEmpty()
-        SourceResultsTopBar(
-            title = state.selectedSource.displayName,
-            onBack = { if (enabled) controller.exitSource() },
-            // Android's forward arrow, mirrored.
-            backIcon = {
-                Icon(painterResource("icons/ic_arrow_forward.svg"), contentDescription = null, tint = Ink,
-                    modifier = Modifier.size(22.dp).graphicsLayer(scaleX = -1f))
-            },
-            backLabel = desktopText("browse.backToSources"),
-            actions = listOfNotNull(
-                TopBarActionItem(
-                    key = "sort",
-                    icon = painterResource("icons/ic_sort.svg"),
-                    label = desktopText("browse.sort", DesktopSourceLabels.sortOrder(currentOrder)),
-                    enabled = enabled,
-                    modifier = Modifier.testTag("source-sort"),
-                    menu = { dismiss ->
-                        // Mihon's two listings first, then every order a parser plugin declares.
-                        if (popular) CompactDropdownMenuItem({ CompactDropdownMenuText(desktopText("browse.popular")) },
-                            { dismiss(); query = ""; controller.browseUnfiltered() },
-                            modifier = Modifier.testTag("source-listing:popular"))
-                        if (latest) CompactDropdownMenuItem({ CompactDropdownMenuText(desktopText("browse.latest")) },
-                            { dismiss(); query = ""; controller.browseUnfiltered(latest = true) },
-                            modifier = Modifier.testTag("source-listing:latest"))
-                        // Android's sort button opens the filter sheet, whose tag section this item stands for.
-                        if (tagGroups.isNotEmpty()) {
-                            CompactDropdownMenuItem({ CompactDropdownMenuText(
-                                if (state.browseTags.isEmpty()) AndroidStrings["tags"]
-                                else "${AndroidStrings["tags"]} (${state.browseTags.size})") },
-                                { dismiss(); tagCatalog = true }, modifier = Modifier.testTag("source-tags"))
-                            HorizontalDivider()
-                        }
-                        val others = orders.filter { it != "POPULARITY" && it != "UPDATED" }
-                        if (others.isNotEmpty()) {
-                            if (popular || latest) HorizontalDivider()
-                            orders.forEach { order ->
-                                CompactDropdownMenuItem({ CompactDropdownMenuText(DesktopSourceLabels.sortOrder(order)) },
-                                    { dismiss(); controller.browseOrdered(order) },
-                                    modifier = Modifier.testTag("source-sort:$order"),
-                                    trailingIcon = if (order == state.browseOrder) {
-                                        { Icon(painterResource("icons/ic_check.svg"), null,
-                                            tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp)) }
-                                    } else null)
-                            }
-                        }
-                    },
-                ),
-                TopBarActionItem(
-                    key = "filters",
-                    icon = painterResource("icons/ic_filter_menu.svg"),
-                    label = if (state.appliedFilters.isEmpty()) desktopText("browse.filters")
-                        else desktopText("browse.filtersApplied"),
-                    onClick = { controller.filters() },
-                    enabled = enabled,
-                    badge = state.appliedFilters.isNotEmpty(),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag("source-filters"),
-                ).takeIf { state.descriptor?.isDynamicFilteringSupported == true },
-                TopBarActionItem(
-                    key = "settings",
-                    icon = painterResource("icons/ic_settings.svg"),
-                    label = desktopText("browse.sourceSettings"),
-                    onClick = { controller.preferences() },
-                    enabled = enabled,
-                    modifier = Modifier.testTag("source-settings"),
-                ).takeIf { state.descriptor?.isPreferencesSupported == true },
-            ),
-            moreIcon = painterResource("icons/ic_more_vert.svg"),
-            moreLabel = desktopText("common.more"),
-            surface = { modifier, content -> DesktopControlSurface(modifier, RoundedCornerShape(percent = 50), content = content) },
-            menuHost = { expanded, onDismiss, _, content -> DropdownMenu(expanded, onDismiss, content = content) },
-            backModifier = Modifier.testTag("source-back"),
-        )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            // The source's name left the bar with its buttons; it leads the search row, as on the source grid.
+            TopBarTitleBlock(source.displayName)
             DesktopSearchField(query, { query = it }, desktopText("browse.searchWorks"), enabled = enabled,
                 modifier = Modifier.weight(1f), tag = "source-query")
             Button({ controller.browse(0, query) }, enabled = enabled) { Text(desktopText("browse.search")) }
@@ -706,6 +634,87 @@ private fun SourceResults(controller: DesktopController, state: DesktopAppState,
             }
         }
     }
+    }
+    }
+    // Android's source-results bar, turned on its side: the same back button and action capsule stacked at the page's
+    // top right. The strip owns its width, so the grid beside it never runs beneath the buttons.
+    val orders = state.descriptor?.sortOrders.orEmpty()
+    val popular = state.descriptor == null || "POPULARITY" in orders
+    val latest = "UPDATED" in orders
+    val currentOrder = state.browseOrder ?: state.descriptor?.defaultSortOrder.orEmpty()
+    SourceResultsActionRail(
+        onBack = { if (enabled) controller.exitSource() },
+        // Android's forward arrow, mirrored.
+        backIcon = {
+            Icon(painterResource("icons/ic_arrow_forward.svg"), contentDescription = null, tint = Ink,
+                modifier = Modifier.size(22.dp).graphicsLayer(scaleX = -1f))
+        },
+        backLabel = desktopText("browse.backToSources"),
+        actions = listOfNotNull(
+            TopBarActionItem(
+                key = "sort",
+                icon = painterResource("icons/ic_sort.svg"),
+                label = desktopText("browse.sort", DesktopSourceLabels.sortOrder(currentOrder)),
+                enabled = enabled,
+                modifier = Modifier.testTag("source-sort"),
+                menu = { dismiss ->
+                    // Mihon's two listings first, then every order a parser plugin declares.
+                    if (popular) CompactDropdownMenuItem({ CompactDropdownMenuText(desktopText("browse.popular")) },
+                        { dismiss(); query = ""; controller.browseUnfiltered() },
+                        modifier = Modifier.testTag("source-listing:popular"))
+                    if (latest) CompactDropdownMenuItem({ CompactDropdownMenuText(desktopText("browse.latest")) },
+                        { dismiss(); query = ""; controller.browseUnfiltered(latest = true) },
+                        modifier = Modifier.testTag("source-listing:latest"))
+                    // Android's sort button opens the filter sheet, whose tag section this item stands for.
+                    if (tagGroups.isNotEmpty()) {
+                        CompactDropdownMenuItem({ CompactDropdownMenuText(
+                            if (state.browseTags.isEmpty()) AndroidStrings["tags"]
+                            else "${AndroidStrings["tags"]} (${state.browseTags.size})") },
+                            { dismiss(); tagCatalog = true }, modifier = Modifier.testTag("source-tags"))
+                        HorizontalDivider()
+                    }
+                    val others = orders.filter { it != "POPULARITY" && it != "UPDATED" }
+                    if (others.isNotEmpty()) {
+                        if (popular || latest) HorizontalDivider()
+                        orders.forEach { order ->
+                            CompactDropdownMenuItem({ CompactDropdownMenuText(DesktopSourceLabels.sortOrder(order)) },
+                                { dismiss(); controller.browseOrdered(order) },
+                                modifier = Modifier.testTag("source-sort:$order"),
+                                trailingIcon = if (order == state.browseOrder) {
+                                    { Icon(painterResource("icons/ic_check.svg"), null,
+                                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp)) }
+                                } else null)
+                        }
+                    }
+                },
+            ),
+            TopBarActionItem(
+                key = "filters",
+                icon = painterResource("icons/ic_filter_menu.svg"),
+                label = if (state.appliedFilters.isEmpty()) desktopText("browse.filters")
+                    else desktopText("browse.filtersApplied"),
+                onClick = { controller.filters() },
+                enabled = enabled,
+                badge = state.appliedFilters.isNotEmpty(),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("source-filters"),
+            ).takeIf { state.descriptor?.isDynamicFilteringSupported == true },
+            TopBarActionItem(
+                key = "settings",
+                icon = painterResource("icons/ic_settings.svg"),
+                label = desktopText("browse.sourceSettings"),
+                onClick = { controller.preferences() },
+                enabled = enabled,
+                modifier = Modifier.testTag("source-settings"),
+            ).takeIf { state.descriptor?.isPreferencesSupported == true },
+        ),
+        moreIcon = painterResource("icons/ic_more_vert.svg"),
+        moreLabel = desktopText("common.more"),
+        surface = { modifier, content -> DesktopControlSurface(modifier, RoundedCornerShape(percent = 50), content = content) },
+        menuHost = { expanded, onDismiss, _, content -> DropdownMenu(expanded, onDismiss, content = content) },
+        modifier = Modifier.padding(top = inset, start = 12.dp),
+        backModifier = Modifier.testTag("source-back"),
+    )
     }
 }
 

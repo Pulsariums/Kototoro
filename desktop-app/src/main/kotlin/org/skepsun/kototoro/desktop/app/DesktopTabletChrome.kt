@@ -85,12 +85,15 @@ internal fun DesktopNavigationRail(controller: DesktopController, state: Desktop
     }
     // Android's tablet bar (iPhone Duo's vertical bar): destinations grouped in one capsule along the window's right
     // edge. Windows keeps the labels on, since a desktop window has the height and "更多" reads better named.
-    // The bar floats over the page instead of holding a full-height column: the host measures it at its own height
-    // and pins it to the bottom-right corner, so the capsule keeps the place it always had while the page runs to
-    // the window edge beneath it. No sidebar surface is drawn behind it — the capsule's own surface is the whole bar.
-    Box(Modifier
+    // The bar floats over the page instead of holding a full-height column: it is as tall as its capsule and pinned to
+    // the bottom-right corner, so the page runs to the window edge beneath it. The height is clamped to the space the
+    // window gives, so a short window still compresses the capsule through resolveVerticalBarLayout.
+    BoxWithConstraints(Modifier
         .width(DesktopRailReservedWidth)
         .testTag("tablet-navigation")) {
+        val capsuleHeight = tabletVerticalBarCapsuleHeight(destinations.size, showLabels = true) +
+            DesktopVerticalBarEdgeGap * 2
+        Box(Modifier.height(minOf(maxHeight, capsuleHeight))) {
         TabletVerticalBar(destinations, selected, navigate, reselect,
             icon = { id, isSelected ->
                 val resource = when (id) {
@@ -131,6 +134,7 @@ internal fun DesktopNavigationRail(controller: DesktopController, state: Desktop
             } else androidx.compose.material3.MaterialTheme.colorScheme.secondaryContainer,
             itemModifier = { id -> Modifier.testTag("nav:${destinations.first { it.id == id }.title}") },
         )
+        }
     }
 }
 

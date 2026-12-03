@@ -223,15 +223,17 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
                             DesktopScreen.MORE -> DesktopMorePanel(controller, !closing, onExitRequest)
                         }
                     }
-                    // The vertical bar floats at the window's bottom-right corner, like Android's tablet bar, but takes
-                    // only its own height: measured unbounded, the capsule sits at the bottom edge with the same gap it
-                    // had as a column. Outside the capsule the page keeps its clicks and wheel.
-                    if (!reading) Box(Modifier.align(Alignment.BottomEnd).wrapContentHeight(unbounded = true)) {
+                    // The vertical bar floats at the window's bottom-right corner, like Android's tablet bar, and is
+                    // only as tall as its capsule (the rail clamps that to the window). Outside the capsule the page
+                    // keeps its clicks and wheel.
+                    if (!reading) Box(Modifier.align(Alignment.BottomEnd)) {
                         DesktopNavigationRail(controller, listState, !closing)
                     }
-                    // Above the bar: a details panel opened from the right must cover the rail, never the reverse.
-                    if (state.screen == DesktopScreen.DETAILS && state.detailsOrigin != null) {
-                        Box(pageInsets) {
+                    // Above the bar and clear of it: the details panel ends where the rail begins, so it covers the
+                    // page without hiding the capsule or leaving a half-covered strip of it clickable.
+                    val detailsOpen = state.screen == DesktopScreen.DETAILS && state.detailsOrigin != null
+                    if (detailsOpen) {
+                        Box(pageInsets.padding(end = DesktopRailReservedWidth)) {
                             DesktopDetailsOverlay(controller, state, !state.busy && !closing)
                         }
                     }

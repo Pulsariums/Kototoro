@@ -63,11 +63,11 @@ internal object DesktopStorageProbe {
                 }
                 idle()
                 controller.showStorage()
-                // "更多" no longer carries the proxy row: Android reaches it from the storage and network hub.
-                onNodeWithTag("proxy-settings-open").assertDoesNotExist()
                 waitUntil(timeoutMillis = 15_000) { controller.state.value.screen == DesktopScreen.STORAGE }
                 waitUntil(timeoutMillis = 15_000) { controller.state.value.storageUsage != null }
                 idle()
+                // Android reaches the proxy from the storage and network hub, so the hub offers the row.
+                onNodeWithTag("proxy-settings-open").assertExists()
 
                 onNodeWithTag("storage-usage-chart").assertExists()
                 onNodeWithTag("storage-usage-summary").assertExists()

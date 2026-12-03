@@ -166,7 +166,7 @@ internal fun DesktopMorePanel(controller: DesktopController, enabled: Boolean, o
         Column(Modifier.fillMaxSize().then(topInset)) {
             DesktopMoreLevelHeader(entry, onBack = { opened = null }, backTag = "more-back",
                 trailing = if (entry == DesktopMoreEntry.CRASH_LOGS) {
-                    { TextButton(onClick = { controller.clearCrashLogs() }, enabled = enabled) {
+                    { TextButton(onClick = { controller.clearCrashLogs() }, enabled = enabled, modifier = Modifier.testTag("crash-logs-clear")) {
                         Text(AndroidStrings["clear"])
                     } }
                 } else null)
@@ -312,7 +312,7 @@ private fun DesktopMoreInlinePane(
     Column(Modifier.fillMaxSize()) {
         DesktopMoreBreadcrumb(entry, trailing = if (entry == DesktopMoreEntry.CRASH_LOGS) {
             // The crash-log page keeps no bar in place; its only action (and the list's summary) lives here.
-            { TextButton(onClick = { controller.clearCrashLogs() }, enabled = enabled) {
+            { TextButton(onClick = { controller.clearCrashLogs() }, enabled = enabled, modifier = Modifier.testTag("crash-logs-clear")) {
                 Text(AndroidStrings["clear"])
             } }
         } else null)
@@ -401,7 +401,7 @@ private fun DesktopMoreInlineContent(
         DesktopMoreEntry.APPEARANCE -> DesktopMoreAppearance(controller, state, enabled, onDialog)
         DesktopMoreEntry.APP_UPDATES -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp)) {
-            DesktopAppUpdateSection(controller, state, enabled, onExitRequest)
+            DesktopAppUpdateSection(controller, state, enabled, onExitRequest, showTitle = false)
         }
         DesktopMoreEntry.CRASH_LOGS -> Box(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
             DesktopCrashLogsPage(controller, state, inline = true)
@@ -422,7 +422,6 @@ private fun DesktopMoreAppearance(
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        SettingsSectionHeader(desktopText("more.appearance"))
         SettingsGroup {
             // One press for a coherent look, above the fine-grained rows it writes: the dialog lists the exact theme
             // and interface style each preset sets, and the row below takes it back.
@@ -476,7 +475,6 @@ private fun DesktopMoreAppearance(
 private fun DesktopMoreSupportLinks(controller: DesktopController, enabled: Boolean) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        SettingsSectionHeader(AndroidStrings["about_group_support"])
         SettingsGroup {
             val links = remember { desktopAboutLinks() }
             links.forEachIndexed { index, link ->

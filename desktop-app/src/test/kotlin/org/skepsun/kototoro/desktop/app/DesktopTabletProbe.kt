@@ -870,15 +870,25 @@ internal object DesktopTabletProbe {
                 snapshot("source-overview-list")
                 onNodeWithTag("nav:更多").performClick(); idle()
                 check(controller.state.value.screen == DesktopScreen.MORE)
-                onNodeWithTag("settings-section:SETTINGS").performClick(); idle()
-                onNodeWithTag("appearance-open").performScrollTo().performClick(); idle()
+                if (narrow) {
+                    // Under 1000dp the page is one column: the entry itself is the level-2 route.
+                    onNodeWithTag("appearance-open").performScrollTo().performClick(); idle()
+                } else {
+                    onNodeWithTag("settings-section:SETTINGS").performClick(); idle()
+                    onNodeWithTag("appearance-open").performScrollTo().performClick(); idle()
+                }
                 onNodeWithTag("settings-tracker-frequency").performScrollTo().performClick(); idle()
                 onNodeWithTag("settings-tracker-frequency:2.0").performClick(); idle()
                 check(controller.state.value.trackerSettings.frequency == 2f)
                 check((session.storage.preferences.open("desktop_background").snapshot()["tracker_freq"]
                     as? org.skepsun.kototoro.core.source.SourcePreferenceValue.Text)?.value == "2.0")
                 onNodeWithTag("settings-tracker-dialog").assertDoesNotExist()
-                onNodeWithTag("more-entry:SERVICES").performScrollTo().performClick(); idle()
+                if (narrow) {
+                    onNodeWithTag("more-back").performClick(); idle()
+                    onNodeWithTag("services-open").performScrollTo().performClick(); idle()
+                } else {
+                    onNodeWithTag("more-entry:SERVICES").performScrollTo().performClick(); idle()
+                }
                 onNodeWithTag("services-suggestions").performScrollTo().performClick(); idle()
                 check(controller.state.value.screen == DesktopScreen.RECOMMENDATIONS)
                 onNodeWithTag("settings-suggestions-enabled").assertExists()

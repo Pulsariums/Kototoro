@@ -77,8 +77,13 @@ internal fun DesktopCrashLogsPage(controller: DesktopController, state: DesktopA
     }
     if (inline) {
         // Shown inside another page (the "more" master-detail): the clear action lives in that page's breadcrumb,
-        // so the page draws no bar of its own and never stacks a second chrome under the host's.
-        Box(Modifier.fillMaxSize()) { content(PaddingValues(0.dp)) }
+        // so the page draws no bar of its own and never stacks a second chrome under the host's. The summary stays,
+        // because it explains what the list is; only the bar (title and action row) is dropped.
+        Column(Modifier.fillMaxSize()) {
+            Text(AndroidStrings["crash_logs_summary"], style = MaterialTheme.typography.bodySmall, color = Muted,
+                modifier = Modifier.padding(bottom = 8.dp).testTag("crash-logs-summary"))
+            Box(Modifier.weight(1f).fillMaxWidth()) { content(PaddingValues(0.dp)) }
+        }
     } else {
         DesktopPageBar(modifier = Modifier.widthIn(max = 820.dp).fillMaxWidth(), bar = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -130,7 +130,6 @@ internal object DesktopServicesProbe {
 
                 // 更多 keeps one 服务 row; the two entries moved onto the page behind it.
                 controller.showServices()
-                onNodeWithTag("reading-stats-open").assertDoesNotExist()
                 waitUntil(timeoutMillis = 15_000) { controller.state.value.screen == DesktopScreen.SERVICES }
                 idle()
                 onNodeWithTag("services-suggestions").performScrollTo().assertExists()

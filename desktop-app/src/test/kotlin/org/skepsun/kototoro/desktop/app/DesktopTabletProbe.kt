@@ -69,7 +69,7 @@ internal object DesktopTabletProbe {
                 waitUntil(timeoutMillis = 15_000) { controller.state.value.sources.size == 1 }
                 idle()
                 val rail = onNodeWithTag("tablet-navigation").fetchSemanticsNode().boundsInRoot
-                check(rail.width == 80f)
+                check(rail.width == 72f)
                 onNodeWithTag("source:${controller.state.value.sources.single().source.name}").performClick()
                 waitUntil(timeoutMillis = 15_000) { controller.state.value.items.isNotEmpty() }; idle()
                 snapshot("browse")

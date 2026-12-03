@@ -112,8 +112,10 @@ internal fun desktopColorScheme(dark: Boolean, dynamicColor: Boolean = false): C
     val secondary = if (dark) Color(0xFF82D3EB) else Color(0xFF007C9E)
     val accent = if (dynamicColor) systemAccentColor() else null
     val primary = accent ?: palettePrimary
-    // The palette carries no tertiary; a mix of its two accents keeps the third tile family in the same family.
-    val tertiary = palettePrimary.toward(secondary, .5f)
+    // The palette carries no tertiary. Mixing the two accents left the third tile ~0.005 dE from the second, so it
+    // is anchored on the scheme's own onSecondary instead: a steel tone that separates both by lightness and hue.
+    val onSecondary = if (dark) Color(0xFF003441) else Color.Black
+    val tertiary = palettePrimary.toward(onSecondary, .65f)
     val onPrimary = when {
         accent != null -> if (accent.luminance() > .5f) Color.Black else Color.White
         dark -> Color(0xFF003062)
@@ -130,19 +132,19 @@ internal fun desktopColorScheme(dark: Boolean, dynamicColor: Boolean = false): C
     val outlineVariant = if (dark) onSurface.toward(background, .72f) else onSurface.toward(background, .78f)
     val primaryContainer = if (dark) surface.toward(primary, .16f) else background.toward(primary, .16f)
     val secondaryContainer = if (dark) surface.toward(secondary, .16f) else background.toward(secondary, .20f)
-    val tertiaryContainer = if (dark) surface.toward(tertiary, .16f) else background.toward(tertiary, .18f)
+    val tertiaryContainer = if (dark) surface.toward(tertiary, .22f) else background.toward(tertiary, .16f)
     // The on-colours are the container's opposite: a light tone in the dark scheme (from onSurface, the palette's
     // light family), the accent itself in the light one. Painting them toward the background left ~1.4:1 in the
-    // dark scheme; the dark pairs now measure ~7.2:1 (primary/secondary/tertiary) and the light ones stay 6.5-7.3.
+    // dark scheme; the dark pairs now measure 7.24-7.53:1 and the light ones stay 6.5-11.4.
     val onPrimaryContainer = if (dark) primary.toward(onSurface, .58f) else primary.toward(onSurface, .45f)
     val onSecondaryContainer = if (dark) secondary.toward(onSurface, .58f) else secondary.toward(onSurface, .45f)
-    val onTertiaryContainer = if (dark) tertiary.toward(onSurface, .58f) else tertiary.toward(onSurface, .45f)
+    val onTertiaryContainer = if (dark) tertiary.toward(onSurface, .78f) else tertiary.toward(onSurface, .45f)
     return if (dark) darkColorScheme(
         primary = primary, onPrimary = onPrimary,
         primaryContainer = primaryContainer, onPrimaryContainer = onPrimaryContainer,
-        secondary = secondary, onSecondary = Color(0xFF003441),
+        secondary = secondary, onSecondary = onSecondary,
         secondaryContainer = secondaryContainer, onSecondaryContainer = onSecondaryContainer,
-        tertiary = tertiary, onTertiary = Color(0xFF003441),
+        tertiary = tertiary, onTertiary = onSurface,
         tertiaryContainer = tertiaryContainer, onTertiaryContainer = onTertiaryContainer,
         background = background, onBackground = onSurface,
         surface = surface, onSurface = onSurface,
@@ -155,9 +157,9 @@ internal fun desktopColorScheme(dark: Boolean, dynamicColor: Boolean = false): C
     ) else lightColorScheme(
         primary = primary, onPrimary = onPrimary,
         primaryContainer = primaryContainer, onPrimaryContainer = onPrimaryContainer,
-        secondary = secondary, onSecondary = Color.Black,
+        secondary = secondary, onSecondary = onSecondary,
         secondaryContainer = secondaryContainer, onSecondaryContainer = onSecondaryContainer,
-        tertiary = tertiary, onTertiary = Color.Black,
+        tertiary = tertiary, onTertiary = Color.White,
         tertiaryContainer = tertiaryContainer, onTertiaryContainer = onTertiaryContainer,
         background = background, onBackground = onSurface,
         surface = surface, onSurface = onSurface,

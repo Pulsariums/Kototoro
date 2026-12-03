@@ -28,7 +28,11 @@ import org.skepsun.kototoro.core.source.SourceContent
 import org.skepsun.kototoro.core.ui.compose.VideoHeroBackdropLayer
 import org.skepsun.kototoro.core.ui.compose.detailsMediaStylePolicy
 import org.skepsun.kototoro.core.ui.theme.CoverDominantColor
+import java.io.IOException
+import java.lang.ref.SoftReference
 import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
 
 @Composable
 internal fun DesktopCover(content: SourceContent, cache: DesktopCovers, modifier: Modifier, large: Boolean = false) {
@@ -51,6 +55,39 @@ internal fun DesktopCover(content: SourceContent, cache: DesktopCovers, modifier
 
 private data class DesktopCoverState(val bitmap: ImageBitmap? = null, val failed: Boolean = false)
 
+/**
+ * Decoded cover bitmaps, keyed by the file, its modification time and its size: leaving a shelf and coming back reuses
+ * the bitmaps instead of reading and decoding every cover again. The cache is bounded, the values are soft so a
+ * memory squeeze may drop them, and [clear] empties it when the image cache is cleared on disk.
+ */
+internal object DesktopCoverBitmaps {
+    private const val MAX_ENTRIES = 64
+    private val lock = Any()
+    private val entries = object : LinkedHashMap<String, SoftReference<ImageBitmap>>(MAX_ENTRIES, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, SoftReference<ImageBitmap>>?) =
+            size > MAX_ENTRIES
+    }
+
+    fun get(path: Path): ImageBitmap? = synchronized(lock) {
+        val key = keyOf(path)
+        val bitmap = key?.let { entries[it]?.get() }
+        if (key != null && bitmap == null) entries.remove(key)
+        bitmap
+    }
+
+    fun put(path: Path, bitmap: ImageBitmap) = synchronized(lock) {
+        keyOf(path)?.let { entries[it] = SoftReference(bitmap) }
+    }
+
+    fun clear() = synchronized(lock) { entries.clear() }
+
+    /** A rewritten cover gets a new timestamp (and usually a new size), so a stale bitmap can never be served. */
+    private fun keyOf(path: Path): String? = try {
+        "${path.toAbsolutePath()}\u0000${Files.getLastModifiedTime(path, LinkOption.NOFOLLOW_LINKS).toMillis()}" +
+            "\u0000${Files.size(path)}"
+    } catch (_: IOException) { null }
+}
+
 @Composable
 private fun rememberDesktopCover(content: SourceContent, cache: DesktopCovers, large: Boolean,
     revision: Int = 0): DesktopCoverState {
@@ -60,8 +97,10 @@ private fun rememberDesktopCover(content: SourceContent, cache: DesktopCovers, l
         if (!url.isNullOrBlank()) try {
             val path = cache.load(content, large, refresh = revision > 0)
             val bitmap = withContext(DesktopDispatchers.decode) {
-                // The conversion creates a separate Bitmap retained by Compose.
-                SkiaImage.makeFromEncoded(Files.readAllBytes(path)).use { it.toComposeImageBitmap() }
+                // The conversion creates a separate Bitmap retained by Compose; an unchanged file reuses it.
+                DesktopCoverBitmaps.get(path) ?: SkiaImage.makeFromEncoded(Files.readAllBytes(path)).use { encoded ->
+                    encoded.toComposeImageBitmap().also { DesktopCoverBitmaps.put(path, it) }
+                }
             }
             value = DesktopCoverState(bitmap)
         } catch (error: CancellationException) { throw error }

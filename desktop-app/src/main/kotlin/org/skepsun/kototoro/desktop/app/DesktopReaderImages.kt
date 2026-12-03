@@ -44,12 +44,17 @@ internal class DesktopReaderImages(
      */
     private val indexLock = Any()
     private val index = LinkedHashMap<String, DesktopReaderRecord>(256, .75f, true)
+    /** Keys whose stored value no longer decodes: never served, and the first to go when the index has to shrink. */
+    private val undecodable = LinkedHashSet<String>()
     private var indexLoaded = false
 
-    /** Decodes the store once; edits afterwards only touch the record that changed. */
+    /** Decodes the store once; a value that no longer decodes stays known so eviction can drop it. */
     private fun ensureIndexLocked() {
         if (indexLoaded) return
-        for ((key, value) in preferences.snapshot()) record(value)?.let { index[key] = it }
+        for ((key, value) in preferences.snapshot()) {
+            val decoded = record(value)
+            if (decoded != null) index[key] = decoded else undecodable += key
+        }
         indexLoaded = true
     }
 
@@ -61,11 +66,18 @@ internal class DesktopReaderImages(
     /** Writes [entry] to the in-memory index and returns the store edit that mirrors it, evictions included. */
     private fun rememberRecord(key: String, entry: DesktopReaderRecord): SourcePreferenceEdit = synchronized(indexLock) {
         ensureIndexLocked()
+        undecodable.remove(key)
         index.remove(key)
         index[key] = entry
         val removals = LinkedHashSet<String>()
+        // A value that no longer decodes goes before a readable record, as the old storedAt sort put it first.
+        val stale = undecodable.iterator()
+        while (index.size + undecodable.size > maximumRecords && stale.hasNext()) {
+            removals += stale.next()
+            stale.remove()
+        }
         val eldest = index.entries.iterator()
-        while (index.size > maximumRecords && eldest.hasNext()) {
+        while (index.size + undecodable.size > maximumRecords && eldest.hasNext()) {
             removals += eldest.next().key
             eldest.remove()
         }
@@ -183,7 +195,10 @@ internal class DesktopReaderImages(
         gate.withLock {
             val keys = synchronized(indexLock) {
                 ensureIndexLocked()
-                index.keys.toList().also { index.clear() }
+                (index.keys + undecodable).toList().also {
+                    index.clear()
+                    undecodable.clear()
+                }
             }
             if (keys.isNotEmpty()) {
                 preferences.edit(SourcePreferenceEdit(changes = keys.associateWith { null }))
@@ -195,7 +210,7 @@ internal class DesktopReaderImages(
     /** How many pages the index remembers; the cleanup page shows it next to the clear action. */
     fun size(): Int = synchronized(indexLock) {
         ensureIndexLocked()
-        index.size
+        index.size + undecodable.size
     }
 
     /** Geometry is only a hint; the visible artifact still passes load's full integrity check. */

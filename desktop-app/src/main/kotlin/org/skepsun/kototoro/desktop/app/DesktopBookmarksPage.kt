@@ -49,7 +49,7 @@ internal fun DesktopBookmarksPage(controller: DesktopController, state: DesktopA
     val selection = state.bookmarkShelfSelection
     val total = remember(groups) { groups.sumOf { it.bookmarks.size } }
     DesktopPageBar(modifier = Modifier.fillMaxSize().testTag("bookmarks-panel"),
-        barBleed = DesktopRailReservedWidth, bar = {
+        barWidth = Modifier.desktopRailBleed().fillMaxWidth(), bar = {
         // Android's selection bar, shared with the library shelves: count, select-all and the removal, with the close
         // button clearing the selection (the text "clear" it replaces).
         ContentSelectionToolbar(

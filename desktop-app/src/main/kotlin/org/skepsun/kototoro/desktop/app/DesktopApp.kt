@@ -40,7 +40,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
@@ -371,11 +370,11 @@ internal val LocalDesktopTopInset = androidx.compose.runtime.compositionLocalOf 
  */
 @Composable
 internal fun DesktopPageBar(bar: @Composable () -> Unit, modifier: Modifier = Modifier,
-    barBleed: Dp = 0.dp, content: @Composable (PaddingValues) -> Unit) {
+    barWidth: Modifier = Modifier.fillMaxWidth(), content: @Composable (PaddingValues) -> Unit) {
     val inset = LocalDesktopTopInset.current
     // The scaffold takes its size from the caller, not from the page under the bar.
     FloatingTopBarScaffold(modifier = modifier.fillMaxHeight(), backdropColor = Canvas, scrimColor = Canvas,
-        topBarBleed = barBleed, topBar = {
+        topBarWidth = barWidth, topBar = {
         Box(Modifier.fillMaxWidth().padding(top = inset, bottom = 12.dp)) { bar() }
     }) { inner -> content(PaddingValues(top = inner.calculateTopPadding())) }
 }
@@ -584,7 +583,7 @@ private fun SourceResults(controller: DesktopController, state: DesktopAppState,
     // beneath them.
     val inset = LocalDesktopTopInset.current
     FloatingTopBarScaffold(modifier = Modifier.fillMaxSize(), backdropColor = Canvas, scrimColor = Canvas,
-        topBarBleed = DesktopRailReservedWidth, topBar = {
+        topBarWidth = Modifier.desktopRailBleed().fillMaxWidth(), topBar = {
     Column(Modifier.fillMaxWidth().padding(top = inset, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         // Android's source-results top bar: back, the source's name and the action capsule (sort, filters, settings).
         val orders = state.descriptor?.sortOrders.orEmpty()

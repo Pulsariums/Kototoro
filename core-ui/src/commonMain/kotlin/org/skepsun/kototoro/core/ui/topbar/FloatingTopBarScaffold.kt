@@ -35,8 +35,8 @@ import org.skepsun.kototoro.core.ui.theme.LocalIsIosInterfaceStyle
  * [backdropColor] is painted beneath the recorded page so the glass refracts the page colour, not transparency.
  * [recordBackdrop] false leaves the page unrecorded (native video or browser windows); the bar then has no glass.
  * The page fills the scaffold without sizing it, so [modifier] has to give it a size (fillMaxSize, a weight).
- * [topBarBleed] lets a host that insets its content (the desktop rail strip) draw the bar, its scrim and its glass
- * controls that much wider than the scaffold; only the bar layers grow, the content keeps its inset.
+ * [topBarWidth] sizes the bar, its scrim and its glass controls; a host that insets its content (the desktop rail
+ * strip) passes a [bleedEnd] chain so only the bar layers grow and the content keeps its inset.
  */
 @Composable
 fun FloatingTopBarScaffold(
@@ -45,7 +45,7 @@ fun FloatingTopBarScaffold(
     backdropColor: Color = MaterialTheme.colorScheme.background,
     scrimColor: Color = MaterialTheme.colorScheme.surface,
     recordBackdrop: Boolean = true,
-    topBarBleed: Dp = 0.dp,
+    topBarWidth: Modifier = Modifier.fillMaxWidth(),
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -56,20 +56,14 @@ fun FloatingTopBarScaffold(
             drawContent()
         }
     })
-    // The bar can be wider than the scaffold when the host reserves a strip at the page's end (desktop rail).
-    val bleedPx = with(density) { topBarBleed.roundToPx() }
-    val barWidth = if (bleedPx > 0) Modifier.layout { measurable, constraints ->
-        val placeable = measurable.measure(constraints.copy(maxWidth = constraints.maxWidth + bleedPx))
-        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-    } else Modifier.fillMaxWidth()
     Box(modifier) {
         Box(Modifier.matchParentSize().then(if (recordBackdrop) Modifier.layerBackdrop(backdrop) else Modifier)) {
             CompositionLocalProvider(LocalLiquidGlassBackdrop provides null, LocalLiquidGlassLayerBackdrop provides null) {
                 content(PaddingValues(top = barHeight))
             }
         }
-        if (barHeight > 0.dp && recordBackdrop) FloatingTopBarScrim(barHeight, scrimColor, barWidth)
-        Box(Modifier.align(Alignment.TopStart).then(barWidth).onSizeChanged { size ->
+        if (barHeight > 0.dp && recordBackdrop) FloatingTopBarScrim(barHeight, scrimColor, topBarWidth)
+        Box(Modifier.align(Alignment.TopStart).then(topBarWidth).onSizeChanged { size ->
             barHeight = with(density) { size.height.toDp() }
         }) {
             val shared = backdrop.takeIf { recordBackdrop }
@@ -78,6 +72,23 @@ fun FloatingTopBarScaffold(
             }
         }
     }
+}
+
+/**
+ * Lays this element out [bleed] wider than its parent's max width, so a fixed bar can still reach the window edge
+ * while the page content next to it keeps an end inset (the desktop floating rail).
+ *
+ * The reported size is intentionally larger than the incoming constraints. Do not put `clipToBounds`,
+ * `Surface`, or `graphicsLayer(clip = true)` anywhere in this modifier's chain: they would silently cut the
+ * overflowing strip off. Infinite or near-`Int.MAX_VALUE` max widths fall back to the parent's constraints so
+ * `maxWidth + bleed` can never overflow.
+ */
+fun Modifier.bleedEnd(bleed: Dp): Modifier = layout { measurable, constraints ->
+    val extra = bleed.roundToPx()
+    val maxWidth = constraints.maxWidth
+    val expand = extra > 0 && constraints.hasBoundedWidth && maxWidth <= Int.MAX_VALUE - extra
+    val placeable = measurable.measure(if (expand) constraints.copy(maxWidth = maxWidth + extra) else constraints)
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }
 
 /**

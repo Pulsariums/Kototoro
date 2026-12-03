@@ -78,17 +78,21 @@ fun FloatingTopBarScaffold(
  * Lays this element out [bleed] wider than its parent's max width, so a fixed bar can still reach the window edge
  * while the page content next to it keeps an end inset (the desktop floating rail).
  *
- * The reported size is intentionally larger than the incoming constraints. Do not put `clipToBounds`,
- * `Surface`, or `graphicsLayer(clip = true)` anywhere in this modifier's chain: they would silently cut the
- * overflowing strip off. Infinite or near-`Int.MAX_VALUE` max widths fall back to the parent's constraints so
- * `maxWidth + bleed` can never overflow.
+ * The child is measured with the extra width and keeps drawing into it, but the *reported* size stays inside the
+ * incoming constraints. Reporting the overflow would grow the parent `Box` (and with it the `matchParentSize`
+ * content) by the bleed; clamping keeps the layout size the host gave us while the strip still paints past our
+ * right edge. Do not put `clipToBounds`, `Surface`, or `graphicsLayer(clip = true)` anywhere in this modifier's
+ * chain: they would silently cut the overflowing strip off. Infinite or near-`Int.MAX_VALUE` max widths fall back
+ * to the parent's constraints so `maxWidth + bleed` can never overflow.
  */
 fun Modifier.bleedEnd(bleed: Dp): Modifier = layout { measurable, constraints ->
     val extra = bleed.roundToPx()
     val maxWidth = constraints.maxWidth
     val expand = extra > 0 && constraints.hasBoundedWidth && maxWidth <= Int.MAX_VALUE - extra
     val placeable = measurable.measure(if (expand) constraints.copy(maxWidth = maxWidth + extra) else constraints)
-    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    layout(constraints.constrainWidth(placeable.width), constraints.constrainHeight(placeable.height)) {
+        placeable.place(0, 0)
+    }
 }
 
 /**

@@ -589,7 +589,8 @@ private fun SourceResults(controller: DesktopController, state: DesktopAppState,
     val inset = LocalDesktopTopInset.current
     Row(Modifier.fillMaxSize()) {
     Column(Modifier.weight(1f).fillMaxHeight()) {
-    FloatingTopBarScaffold(modifier = Modifier.fillMaxSize(), backdropColor = Canvas, scrimColor = Canvas, topBar = {
+    FloatingTopBarScaffold(modifier = Modifier.fillMaxSize(), backdropColor = Canvas, scrimColor = Canvas,
+        topBarWidth = Modifier.desktopRailBleed().fillMaxWidth(), topBar = {
     Column(Modifier.fillMaxWidth().padding(top = inset, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             // The source's name left the bar with its buttons; it leads the search row, as on the source grid.

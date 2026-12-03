@@ -121,7 +121,8 @@ internal fun DesktopMorePanel(controller: DesktopController, enabled: Boolean, o
                 }
             }
             Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
-            Box(Modifier.weight(1f).fillMaxHeight().padding(end = DesktopRailReservedWidth)) {
+            // The page already ends at the rail inset (`pageInsets`), so the detail pane must not inset again.
+            Box(Modifier.weight(1f).fillMaxHeight()) {
                 AnimatedContent(
                     targetState = opened,
                     modifier = Modifier.fillMaxSize().clipToBounds(),

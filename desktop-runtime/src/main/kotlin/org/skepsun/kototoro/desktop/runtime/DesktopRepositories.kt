@@ -163,7 +163,9 @@ class DesktopRepositories(
             }.orEmpty()
             row.copy(resources = row.resources.copy(jarUrl = resolved(row.resources.jarUrl), apkUrl = resolved(row.resources.apkUrl)))
         }
-        val repository = DesktopRepository(actual.toString(), index.name, index.signingKey)
+        // A refresh must not undo a rename: the stored name wins, the index header only names a new record.
+        val savedName = repositories.firstOrNull { it.indexUrl == actual.toString() }?.name ?: index.name
+        val repository = DesktopRepository(actual.toString(), savedName, index.signingKey)
         val updated = repositories.filterNot { it.indexUrl == repository.indexUrl } + repository
         persistRepositoryPreference(preferences, "repositories", SourcePreferenceValue.Text(SourceProtocolJson.encodeToString(updated)))
         repositories = updated
@@ -217,7 +219,9 @@ class DesktopRepositories(
                 }
         }.distinctBy { it.packageName }
         require(plugins.isNotEmpty()) { DesktopRuntimeStrings.text("runtime.repository.cloudstreamEmpty", "the Cloudstream repository has no usable plugins") }
-        val repository = DesktopRepository(address, name, CLOUDSTREAM_SIGNING_KEY)
+        // Same rule as the Mihon index: a stored name survives a refresh.
+        val savedName = repositories.firstOrNull { it.indexUrl == address }?.name ?: name
+        val repository = DesktopRepository(address, savedName, CLOUDSTREAM_SIGNING_KEY)
         val updated = repositories.filterNot { it.indexUrl == repository.indexUrl } + repository
         persistRepositoryPreference(preferences, "repositories", SourcePreferenceValue.Text(SourceProtocolJson.encodeToString(updated)))
         repositories = updated

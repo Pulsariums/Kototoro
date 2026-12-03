@@ -162,6 +162,8 @@ sealed interface DesktopSourceListRow {
         val members: List<SourceListing>,
         val collapsed: Boolean,
     ) : DesktopSourceListRow {
+        /** Every count shown for the group derives from the rows the list actually contains. */
+        val sourceCount: Int get() = members.size
         override val key: String get() = "pkg:${packageInfo.id}"
     }
 

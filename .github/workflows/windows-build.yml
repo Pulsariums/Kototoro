@@ -226,9 +226,8 @@ jobs:
           New-Item -ItemType Directory -Path 'release-windows' -Force | Out-Null
           $assetStem = "Kototoro-$versionName-windows-x64-$env:CHANNEL"
           Copy-Item -LiteralPath "desktop-app/build/compose/binaries/main/portable/Kototoro-Windows-local-preview-$packageVersion.zip" -Destination "release-windows/$assetStem.zip"
-          if ($env:CHANNEL -eq 'release') {
-            Copy-Item -LiteralPath "desktop-app/build/compose/binaries/main/msi/Kototoro-$packageVersion.msi" -Destination "release-windows/$assetStem.msi"
-          }
+          # The MSI is still built and checked for the release channel, but it stays out of the artifact: the
+          # portable ZIP is what this fork ships, and carrying both doubled every download.
           $checksums = Get-ChildItem -LiteralPath 'release-windows' -File | Sort-Object Name | ForEach-Object {
             "$((Get-FileHash -LiteralPath "$($_.FullName)" -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)"
           }

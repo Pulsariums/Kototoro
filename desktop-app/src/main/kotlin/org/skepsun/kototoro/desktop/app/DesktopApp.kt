@@ -117,12 +117,10 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
                 // Android's floating top chrome: the page draws under it and scrolls beneath it; the bar (the generic
                 // header, the challenge and failure notices, the progress line) floats over the page.
                 val pagePadding = if (reading || listState.screen == DesktopScreen.HOME) 0.dp else 24.dp
-                // The top bar keeps the window's full width (it draws over the page), so it takes no end inset. The
-                // page content itself stops clear of the floating rail instead: rows that ran under the capsule were
-                // covered by it on every list page.
-                val pageEndPadding = 0.dp
-                // The floating rail is as tall as its capsule but still covers the page's right edge on the pages
-                // that scroll to the bottom; readers hide it and keep their full width.
+                // Every fixed layer that can reach the window's right edge — the root top bar (its notice and the
+                // challenge card) and the page content under it — stops clear of the floating rail. The bar keeps
+                // the page's start padding and its start-aligned title; only its end edge moves.
+                // Readers hide the rail, so they keep the full width.
                 val contentRailEndPadding = if (reading) 0.dp else DesktopRailReservedWidth
                 val headerPage = !reading && listState.screen !in OwnChromeScreens
                 // The progress line is not part of the bar: a load must not move the page's own bar and rows.
@@ -135,7 +133,7 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
                     // Native video/browser windows cannot be recorded into a layer.
                     recordBackdrop = !reading && listState.screen != DesktopScreen.BROWSER,
                     topBar = { if (rootBar) Column(Modifier.fillMaxWidth()
-                        .padding(start = pagePadding, end = pageEndPadding, top = pagePadding, bottom = 14.dp),
+                        .padding(start = pagePadding, end = contentRailEndPadding, top = pagePadding, bottom = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (headerPage) Header(listState, controller, !closing)
                     challenge?.let { pending ->

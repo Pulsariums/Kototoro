@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.core.appearance.VisualPreferenceKeys
@@ -55,6 +56,10 @@ import org.skepsun.kototoro.core.ui.settings.SettingsGroup
 import org.skepsun.kototoro.core.ui.settings.SettingsRowDivider
 import org.skepsun.kototoro.core.ui.settings.SettingsSectionHeader
 import org.skepsun.kototoro.core.ui.settings.SettingsValueRow
+import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyleTokens
+import org.skepsun.kototoro.settings.compose.SettingsIconTone
+import org.skepsun.kototoro.settings.compose.SettingsLeadingIcon
+import org.skepsun.kototoro.settings.compose.SettingsMaterialIcons
 
 /**
  * Android's "更多" tab, as a master-detail page on the desktop: the sections sit on the left and their entries on the
@@ -90,7 +95,7 @@ internal fun DesktopMorePanel(controller: DesktopController, enabled: Boolean, o
 
     if (LocalDesktopWindowWidth.current >= 1000.dp) {
         Row(Modifier.fillMaxSize().then(topInset).testTag("settings-two-pane")) {
-            Box(Modifier.width(280.dp).fillMaxHeight()) {
+            Box(Modifier.width(MorePaneWidth).fillMaxHeight()) {
                 AnimatedContent(
                     targetState = opened,
                     modifier = Modifier.fillMaxSize().clipToBounds(),
@@ -116,7 +121,7 @@ internal fun DesktopMorePanel(controller: DesktopController, enabled: Boolean, o
                 }
             }
             Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
-            Box(Modifier.weight(1f).fillMaxHeight().padding(end = MoreRailInset)) {
+            Box(Modifier.weight(1f).fillMaxHeight().padding(end = DesktopRailReservedWidth)) {
                 AnimatedContent(
                     targetState = opened,
                     modifier = Modifier.fillMaxSize().clipToBounds(),
@@ -182,33 +187,38 @@ private val MoreLevelDuration = 180
 private val MoreSiblingDuration = 170
 private val MoreSiblingShift = 14.dp
 
-/**
- * The window space the floating navigation rail takes on the right. It is the rail's control width (72dp); this
- * branch has no shared constant for it yet, so the page keeps its own copy. Replace it with the shared
- * `DesktopRailReservedWidth` once that lands, rather than keeping two numbers in sync by hand.
- */
-private val MoreRailInset = 72.dp
+/** The width of the left list column; a name for the number the master-detail split has always used. */
+private val MorePaneWidth = 280.dp
 
 /** The level-1 half of the page: the three sections, each one a row with the selection container behind it. */
 @Composable
 private fun DesktopMoreSectionList(selected: DesktopMoreSection, enabled: Boolean, onSelect: (DesktopMoreSection) -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+    val tokens = LocalInterfaceStyleTokens.current
+    val isIosStyle = LocalDesktopInterfaceStyle.current == DesktopInterfaceStyle.IOS
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         DesktopMoreSection.entries.forEach { candidate ->
+            val isSelected = candidate == selected
             val background by animateColorAsState(
-                if (candidate == selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                if (isSelected) {
+                    // Same two-branch rule as the navigation rail: the accent indicator on iOS, the Material
+                    // container colour otherwise.
+                    if (isIosStyle) MaterialTheme.colorScheme.onSurface.copy(alpha = .10f)
+                    else MaterialTheme.colorScheme.secondaryContainer
+                } else Color.Transparent,
                 tween(MoreLevelDuration),
                 label = "more-section-selection",
             )
             Row(Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(tokens.sectionCornerRadius))
                 .background(background)
                 .clickable(enabled = enabled) { onSelect(candidate) }
-                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
                 .testTag("settings-section:${candidate.name}"),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(desktopMoreSectionLabel(candidate), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyLarge)
+                    style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium,
+                    color = selectedContentColor(isSelected, isIosStyle))
             }
         }
     }
@@ -223,12 +233,14 @@ private fun DesktopMoreEntryList(
     onBack: () -> Unit,
     onOpen: (DesktopMoreEntry) -> Unit,
 ) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+    val tokens = LocalInterfaceStyleTokens.current
+    val isIosStyle = LocalDesktopInterfaceStyle.current == DesktopInterfaceStyle.IOS
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(tokens.sectionCornerRadius))
             .clickable(enabled = enabled, onClick = onBack)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(vertical = 12.dp)
             .testTag("more-back"),
             verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource("icons/ic_arrow_forward.svg"), desktopText("common.back"), tint = Ink,
@@ -238,23 +250,50 @@ private fun DesktopMoreEntryList(
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         DesktopMoreEntry.entries.filter { it.section == section }.forEach { candidate ->
+            val isSelected = candidate == selected
             val background by animateColorAsState(
-                if (candidate == selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                if (isSelected) {
+                    if (isIosStyle) MaterialTheme.colorScheme.onSurface.copy(alpha = .10f)
+                    else MaterialTheme.colorScheme.secondaryContainer
+                } else Color.Transparent,
                 tween(MoreLevelDuration),
                 label = "more-entry-selection",
             )
             Row(Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(tokens.sectionCornerRadius))
                 .background(background)
                 .clickable(enabled = enabled) { onOpen(candidate) }
                 .padding(horizontal = 16.dp, vertical = 12.dp)
                 .testTag("more-entry:${candidate.name}"),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text(candidate.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyMedium)
+                candidate.icon?.let { icon ->
+                    SettingsLeadingIcon(
+                        imageVector = SettingsMaterialIcons.Settings,
+                        icon = painterResource(icon),
+                        tone = SettingsIconTone.SECONDARY,
+                    )
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(candidate.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium,
+                        color = selectedContentColor(isSelected, isIosStyle))
+                    candidate.summary?.let { summary ->
+                        Text(summary, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
+                            overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }
         }
     }
+}
+
+/** The rail's content colours: the accent on iOS, the container's content on Material. */
+@Composable
+private fun selectedContentColor(isSelected: Boolean, isIosStyle: Boolean): Color = when {
+    !isSelected -> MaterialTheme.colorScheme.onSurface
+    isIosStyle -> MaterialTheme.colorScheme.primary
+    else -> MaterialTheme.colorScheme.onSecondaryContainer
 }
 
 /** The level-1 right pane: the selected section's entries, one card each, as the old full page drew them. */

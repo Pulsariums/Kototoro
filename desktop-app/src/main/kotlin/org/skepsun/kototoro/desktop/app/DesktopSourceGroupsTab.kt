@@ -3,14 +3,12 @@ package org.skepsun.kototoro.desktop.app
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,14 +23,19 @@ import org.skepsun.kototoro.core.source.groups.SOURCE_GROUP_MAX_BYTES
 import org.skepsun.kototoro.core.source.groups.SourceGroup
 import org.skepsun.kototoro.core.source.groups.SourceGroupJson
 import org.skepsun.kototoro.core.source.groups.SourceGroupPackage
+import org.skepsun.kototoro.core.ui.buttons.Button
+import org.skepsun.kototoro.core.ui.buttons.TextButton
+import org.skepsun.kototoro.core.ui.settings.SettingsActionRow
+import org.skepsun.kototoro.core.ui.settings.SettingsGroup
+import org.skepsun.kototoro.core.ui.settings.SettingsRowDivider
 
 @Composable
-fun DesktopSourceGroupsTab(controller: DesktopController) {
+fun DesktopSourceGroupsTab(controller: DesktopController, modifier: Modifier = Modifier) {
 	val store = remember { DesktopSourceGroupStore(controller.session.storage.paths.root.resolve("source-groups.json")) }
 	var groups by remember { mutableStateOf(store.load()) }
 	var selected by remember { mutableStateOf<String?>(null) }
 	var error by remember { mutableStateOf<String?>(null) }
-	Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+	Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
 		Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 			Button(onClick = {
 				val group = SourceGroup(
@@ -102,28 +105,26 @@ fun DesktopSourceGroupsTab(controller: DesktopController) {
 		if (currentError != null) {
 			Text(currentError, color = MaterialTheme.colorScheme.error)
 		}
-		LazyColumn(modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
-			items(groups, key = { it.id }) { group ->
-				Row(
-					modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-					horizontalArrangement = Arrangement.spacedBy(8.dp),
-				) {
-					Text(
-						group.name,
-						color = if (selected == group.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-					)
-					Text("${group.packages.size} packages")
-					TextButton(onClick = { selected = group.id }) {
-						Text("Select")
-					}
-					TextButton(onClick = {
-						groups = groups.filterNot { it.id == group.id }
-						if (selected == group.id) {
-							selected = null
+		SettingsGroup(Modifier.weight(1f).fillMaxWidth()) {
+			LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+				itemsIndexed(groups, key = { _, group -> group.id }) { index, group ->
+					if (index > 0) SettingsRowDivider()
+					SettingsActionRow(
+						title = group.name,
+						summary = "${group.packages.size} packages",
+					) {
+						TextButton(onClick = { selected = group.id }, enabled = selected != group.id) {
+							Text("Select")
 						}
-						store.save(groups)
-					}) {
-						Text("Delete")
+						TextButton(onClick = {
+							groups = groups.filterNot { it.id == group.id }
+							if (selected == group.id) {
+								selected = null
+							}
+							store.save(groups)
+						}) {
+							Text("Delete")
+						}
 					}
 				}
 			}

@@ -147,7 +147,7 @@ internal fun DesktopExtensionsPanel(controller: DesktopController, closing: Bool
                         Modifier.weight(1f))
                 }
             }
-            3 -> DesktopSourceGroupsTab(controller)
+            3 -> DesktopSourceGroupsTab(controller, Modifier.weight(1f))
         }
     }
     state.installPrompt?.let { request ->
@@ -398,7 +398,7 @@ private fun InstalledExtensions(
                                 enabled = enabled,
                                 onClick = { controller.sourceSettings(name) },
                                 onCheckedChange = { controller.setSourceEnabled(name, it) },
-                                modifier = Modifier.padding(start = 24.dp),
+                                modifier = Modifier.padding(start = SourceRowIndent),
                                 testTag = "extension-source-open:$name",
                                 switchTag = "extension-source:$name",
                             )
@@ -419,6 +419,9 @@ private fun InstalledExtensions(
             dismissButton = { TextButton({ confirm = null }) { Text(desktopText("common.cancel")) } })
     }
 }
+
+/** Indent of a source row that belongs to a package header, shared by the installed and unified source lists. */
+private val SourceRowIndent = 24.dp
 
 /**
  * Android's unified source list, reduced to what Windows can honour: one switch per source, the enabled/disabled
@@ -589,15 +592,16 @@ private fun ManagedSources(
                 ) { Text(desktopText("common.cancel")) }
             }
         }
-        if (entries.isEmpty()) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(if (state.sources.isEmpty()) desktopText("extensions.sourcesEmpty")
-                    else desktopText("sourceList.empty"), style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        } else {
+        SettingsGroup(Modifier.weight(1f).fillMaxWidth()) {
+            if (entries.isEmpty()) {
+                SettingsInfoRow(if (state.sources.isEmpty()) desktopText("extensions.sourcesEmpty")
+                    else desktopText("sourceList.empty"), null)
+            } else {
             LazyColumn(Modifier.fillMaxWidth().weight(1f)
-                .testTag("source-enable-list")) {
+                .testTag("source-enable-list"),
+                verticalArrangement = Arrangement.spacedBy(
+                    org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyleTokens.current.settingsItemGap,
+                )) {
                 itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
                     if (index > 0) SettingsRowDivider()
                     when (row) {
@@ -605,13 +609,12 @@ private fun ManagedSources(
                             val members = row.members
                             val memberNames = members.mapTo(LinkedHashSet(members.size)) { it.source.name }
                             val allMembersSelected = memberNames.all { it in selected }
-                            // One header for both modes: selection adds the group checkbox on the left, the
-                            // collapse arrow stays on the right. The arrow owns its tap, so pressing it folds the
-                            // group instead of selecting it; the rest of the row is the group toggle.
+                            // One header for both modes: selection adds the group checkbox to the row's trailing
+                            // content slot, beside the collapse arrow. The arrow owns its tap, so pressing it folds
+                            // the group instead of selecting it; the rest of the row is the group toggle.
                             SettingsActionRow(
                                 title = row.packageInfo.label,
                                 summary = AndroidStrings.format("extension_source_count", row.sourceCount),
-                                verticalPadding = 6.dp,
                                 modifier = Modifier
                                     .toggleable(
                                         value = if (selecting) allMembersSelected else !row.collapsed,
@@ -655,7 +658,7 @@ private fun ManagedSources(
                                 DesktopSourceLabels.ecosystem(listing.ecosystem),
                                 listing.source.locale,
                             ).joinToString(" · ")
-                            val indent = if (row.packageId != null) Modifier.padding(start = 24.dp) else Modifier
+                            val indent = if (row.packageId != null) Modifier.padding(start = SourceRowIndent) else Modifier
                             if (selecting) {
                                 // Android shares one row for both modes: in selection mode the whole row is the
                                 // checkbox, so a tap joins or leaves the selection instead of flipping the switch.
@@ -700,6 +703,7 @@ private fun ManagedSources(
                         }
                     }
                 }
+            }
             }
         }
     }

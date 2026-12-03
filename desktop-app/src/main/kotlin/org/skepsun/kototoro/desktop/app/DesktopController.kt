@@ -552,8 +552,11 @@ class DesktopController(
     private var mirrorProbeJob: Job? = null
     /** The related-works request of the open details; a new details cancels the old one. */
     private var relatedJob: Job? = null
-    /** Details fetched lately, keyed by the work's source, id and address (see [DETAILS_CACHE_TTL_MILLIS]). */
-    private class CachedDetails(val content: SourceContent, val at: Long)
+    /**
+     * Details fetched lately, keyed by the work's source, id and address (see [DETAILS_CACHE_TTL_MILLIS]); [version] is
+     * the last tracker run the fetch reflects, so a run that learned new chapters makes the entry stale, not unusable.
+     */
+    private class CachedDetails(val content: SourceContent, val at: Long, val version: Long)
     private val detailsCache = object : LinkedHashMap<String, CachedDetails>(16, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedDetails>?) = size > 16
     }
@@ -1577,22 +1580,32 @@ class DesktopController(
     /**
      * An automatic open reuses a fetch younger than [DETAILS_CACHE_TTL_MILLIS], so the screen appears as soon as the
      * library reads answer instead of after the source does; [refresh] and a stale entry still fetch and re-save.
+     *
+     * [revalidate] is the feed's open after an update check: a fresh entry is still served without a second request,
+     * but a stale one is fetched and, when the source cannot answer (offline), the cached details are shown anyway.
      */
-    private suspend fun detailsOnIo(content: SourceContent, refresh: Boolean = false) {
+    private suspend fun detailsOnIo(content: SourceContent, refresh: Boolean = false, revalidate: Boolean = false) {
         val previous = state.value
         val origin = if (previous.screen == DesktopScreen.DETAILS) previous.detailsOrigin
             else previous.screen.takeIf { it in DetailsOrigins }
-        // The last tracker run is part of the key: a run may have learned new chapters for this work, so an entry
-        // cached before it is never served afterwards.
-        val key = "${content.source.name}\u0000${content.id}\u0000${content.url}\u0000${lastRun(LAST_TRACKER_RUN)}"
+        val key = "${content.source.name}\u0000${content.id}\u0000${content.url}"
         val now = System.currentTimeMillis()
+        val version = lastRun(LAST_TRACKER_RUN)
+        // A tracker run may have learned new chapters for this work: the entry it predates is stale, not absent.
         val cached = if (refresh) null else synchronized(detailsCache) { detailsCache[key] }
-            ?.takeIf { now - it.at < DETAILS_CACHE_TTL_MILLIS }
-        val details = cached?.content ?: session.sources.getDetails(content, SourceDetailsFetchMode.FORCE_REFRESH)
-            .also { fetched ->
-                session.library.save(fetched)
-                synchronized(detailsCache) { detailsCache[key] = CachedDetails(fetched, now) }
+        val fresh = cached?.takeIf { it.version == version && now - it.at < DETAILS_CACHE_TTL_MILLIS }
+        val details = when {
+            fresh != null -> fresh.content
+            else -> try {
+                fetchDetails(content, key, version, now)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                // A revalidating open keeps working offline by showing the last fetched details, however old.
+                if (!revalidate) throw error
+                cached?.content ?: throw error
             }
+        }
         val favourite = session.library.isFavourite(details.id)
         val progress = session.library.progress(details.id)
         val chapterId = progress?.let { recoverHistoryChapterId(false, it.chapterId, it.parentChapterId,
@@ -1607,6 +1620,14 @@ class DesktopController(
             bookmarks = bookmarks, detailsReadingTime = readingTime) }
         loadRelatedWorks(details)
     }
+
+    /** The one network path for an open: a successful fetch replaces the cached entry for [version]. */
+    private suspend fun fetchDetails(content: SourceContent, key: String, version: Long,
+        now: Long): SourceContent =
+        session.sources.getDetails(content, SourceDetailsFetchMode.FORCE_REFRESH).also { fetched ->
+            session.library.save(fetched)
+            synchronized(detailsCache) { detailsCache[key] = CachedDetails(fetched, now, version) }
+        }
 
     /**
      * Android's `RelatedContentUseCase` for the open details, off the operation gate: a related request or its search
@@ -2237,8 +2258,9 @@ class DesktopController(
             logIds.forEach { session.storage.database.getTrackLogsDao().markAsRead(it) }
         }
         val content = requireNotNull(session.library.find(mangaId)) { desktopText("error.workNotFound") }
-        // A feed entry is opened right after an update check: its chapter list must be the one the tracker just saw.
-        detailsOnIo(content, refresh = true)
+        // A feed entry is opened after an update check: revalidate, and fall back to the cache when the source cannot
+        // answer (offline), instead of forcing a request that would leave the entry unopenable.
+        detailsOnIo(content, revalidate = true)
         loadFeedOnIo()
     }
 
@@ -2295,7 +2317,7 @@ class DesktopController(
     fun continueTracked(mangaId: Long) = navigate {
         session.tracker.markSeen(mangaId)
         val content = requireNotNull(session.library.find(mangaId)) { desktopText("error.workNotFound") }
-        detailsOnIo(content, refresh = true)
+        detailsOnIo(content, revalidate = true)
         startReading(DesktopReadingRequest.Chapter(null))
     }
 

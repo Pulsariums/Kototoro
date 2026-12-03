@@ -30,6 +30,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -112,7 +113,7 @@ internal fun DesktopMorePanel(controller: DesktopController, enabled: Boolean, o
                 }
             }
             Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
-            Box(Modifier.weight(1f).fillMaxHeight().padding(end = DesktopVerticalBarEdgeGap)) {
+            Box(Modifier.weight(1f).fillMaxHeight().padding(end = MoreRailInset)) {
                 AnimatedContent(
                     targetState = opened,
                     modifier = Modifier.fillMaxSize().clipToBounds(),
@@ -159,10 +160,16 @@ internal fun DesktopMorePanel(controller: DesktopController, enabled: Boolean, o
             }
         }
     } else {
+        val entry = opened!!
         Column(Modifier.fillMaxSize().then(topInset)) {
-            DesktopMoreLevelHeader(opened!!, onBack = { opened = null }, backTag = "more-back")
+            DesktopMoreLevelHeader(entry, onBack = { opened = null }, backTag = "more-back",
+                trailing = if (entry == DesktopMoreEntry.CRASH_LOGS) {
+                    { TextButton(onClick = { controller.clearCrashLogs() }, enabled = enabled) {
+                        Text(AndroidStrings["clear"])
+                    } }
+                } else null)
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                DesktopMoreInlineContent(opened!!, controller, state, enabled, onExitRequest) { dialog = it }
+                DesktopMoreInlineContent(entry, controller, state, enabled, onExitRequest) { dialog = it }
             }
         }
     }
@@ -172,6 +179,13 @@ internal fun DesktopMorePanel(controller: DesktopController, enabled: Boolean, o
 private val MoreLevelDuration = 180
 private val MoreSiblingDuration = 170
 private val MoreSiblingShift = 14.dp
+
+/**
+ * The window space the floating navigation rail takes on the right. It is the rail's control width (72dp); this
+ * branch has no shared constant for it yet, so the page keeps its own copy. Replace it with the shared
+ * `DesktopRailReservedWidth` once that lands, rather than keeping two numbers in sync by hand.
+ */
+private val MoreRailInset = 72.dp
 
 /** The level-1 half of the page: the three sections, each one a row with the selection container behind it. */
 @Composable
@@ -294,7 +308,12 @@ private fun DesktopMoreInlinePane(
     onDialog: (DesktopMoreDialog) -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
-        DesktopMoreBreadcrumb(entry)
+        DesktopMoreBreadcrumb(entry, trailing = if (entry == DesktopMoreEntry.CRASH_LOGS) {
+            // The crash-log page keeps no bar in place; its only action (and the list's summary) lives here.
+            { TextButton(onClick = { controller.clearCrashLogs() }, enabled = enabled) {
+                Text(AndroidStrings["clear"])
+            } }
+        } else null)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             DesktopMoreInlineContent(entry, controller, state, enabled, onExitRequest, onDialog)
@@ -303,7 +322,12 @@ private fun DesktopMoreInlinePane(
 }
 
 @Composable
-private fun DesktopMoreLevelHeader(entry: DesktopMoreEntry, onBack: () -> Unit, backTag: String) {
+private fun DesktopMoreLevelHeader(
+    entry: DesktopMoreEntry,
+    onBack: () -> Unit,
+    backTag: String,
+    trailing: (@Composable () -> Unit)? = null,
+) {
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
@@ -316,13 +340,13 @@ private fun DesktopMoreLevelHeader(entry: DesktopMoreEntry, onBack: () -> Unit, 
             Spacer(Modifier.width(4.dp))
             Text(desktopText("more.sections"), style = MaterialTheme.typography.bodyMedium, color = Ink)
         }
-        DesktopMoreBreadcrumb(entry)
+        DesktopMoreBreadcrumb(entry, trailing)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
 @Composable
-private fun DesktopMoreBreadcrumb(entry: DesktopMoreEntry) {
+private fun DesktopMoreBreadcrumb(entry: DesktopMoreEntry, trailing: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 6.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(desktopMoreSectionLabel(entry.section), style = MaterialTheme.typography.bodyMedium, color = Muted,
@@ -330,6 +354,10 @@ private fun DesktopMoreBreadcrumb(entry: DesktopMoreEntry) {
         Text("›", style = MaterialTheme.typography.bodyMedium, color = Muted)
         Text(entry.title, style = MaterialTheme.typography.titleSmall, color = Ink,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (trailing != null) {
+            Spacer(Modifier.weight(1f))
+            trailing()
+        }
     }
 }
 
@@ -374,7 +402,7 @@ private fun DesktopMoreInlineContent(
             DesktopAppUpdateSection(controller, state, enabled, onExitRequest)
         }
         DesktopMoreEntry.CRASH_LOGS -> Box(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
-            DesktopCrashLogsPage(controller, state)
+            DesktopCrashLogsPage(controller, state, inline = true)
         }
         DesktopMoreEntry.SUPPORT -> DesktopMoreSupportLinks(controller, enabled)
         DesktopMoreEntry.EXTENSIONS, DesktopMoreEntry.DOWNLOADS, DesktopMoreEntry.BACKUPS,

@@ -113,18 +113,18 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
         CompositionLocalProvider(LocalDesktopWindowWidth provides maxWidth, LocalDesktopBackdrop provides backdrop,
             org.skepsun.kototoro.core.ui.glass.LocalGlassTuning provides glassModel.tuning,
             LocalDesktopGlassEnabled provides glassModel.enabled) {
-            Row(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize()) {
                 // Android's floating top chrome: the page draws under it and scrolls beneath it; the bar (the generic
                 // header, the challenge and failure notices, the progress line) floats over the page.
                 val pagePadding = if (reading || listState.screen == DesktopScreen.HOME) 0.dp else 24.dp
-                // The right rail is a full-height sidebar now, so the page can end on its edge: an extra end inset
-                // only reopened the band of background between the rows and the bar.
+                // The navigation bar floats over the page now, so the page runs to the window's right edge and the
+                // bar's capsule covers the corner instead of reserving a column.
                 val pageEndPadding = 0.dp
                 val headerPage = !reading && listState.screen !in OwnChromeScreens
                 // The progress line is not part of the bar: a load must not move the page's own bar and rows.
                 val rootBar = headerPage || challenge != null || (blockedSites.isNotEmpty() && !reading) ||
                     state.error != null
-                Box(Modifier.weight(1f).fillMaxHeight()) {
+                Box(Modifier.fillMaxSize()) {
                 FloatingTopBarScaffold(
                     modifier = Modifier.fillMaxSize(),
                     backdropColor = Canvas, scrimColor = Canvas,
@@ -166,16 +166,20 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
                     // Pages with their own floating bar start it at this inset and scroll beneath it themselves; the
                     // others are placed below the bar.
                     val inset = if (rootBar) inner.calculateTopPadding() else pagePadding
-                    Box(Modifier.fillMaxSize().padding(start = pagePadding, end = pageEndPadding, bottom = pagePadding)
+                    // The page keeps its insets. The navigation bar and the details panel are laid over the whole page
+                    // area instead: the bar reaches the window's bottom edge, and the panel draws above it.
+                    val pageInsets = Modifier.fillMaxSize()
+                        .padding(start = pagePadding, end = pageEndPadding, bottom = pagePadding)
                         // A reader keeps its own floating toolbars, so a notice above it pushes it down instead.
                         .padding(top = if (listState.screen in OwnChromeScreens || listState.screen in ScrollUnderScreens) 0.dp
-                            else inset)) {
+                            else inset)
                     CompositionLocalProvider(LocalDesktopTopInset provides when (listState.screen) {
                         in OwnChromeScreens -> inset
                         in ScrollUnderScreens -> if (rootBar) inner.calculateTopPadding() else 0.dp
                         else -> 0.dp
                     }) {
                     Box(Modifier.fillMaxSize()) {
+                    Box(pageInsets) {
                         when (listState.screen) {
                             DesktopScreen.HOME -> DesktopHomePanel(controller, listState, !closing)
                             DesktopScreen.FEED -> DesktopFeedPanel(controller, listState, !closing)
@@ -218,7 +222,20 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
                             DesktopScreen.GLASS_SETTINGS -> DesktopGlassSettingsPage(controller, state)
                             DesktopScreen.MORE -> DesktopMorePanel(controller, !closing, onExitRequest)
                         }
-                        if (state.screen == DesktopScreen.DETAILS && state.detailsOrigin != null) {
+                    }
+                    // The modal dim spans the whole page and swallows its clicks, so the right strip cannot fall
+                    // through to the page. It sits below the rail, so the capsule itself stays clickable.
+                    val detailsOpen = state.screen == DesktopScreen.DETAILS && state.detailsOrigin != null
+                    if (detailsOpen) DesktopDetailsScrim(!state.busy && !closing) { controller.dismissDetails() }
+                    // The vertical bar floats at the window's bottom-right corner, like Android's tablet bar, and is
+                    // only as tall as its capsule (the rail clamps that to the window). Outside the capsule the page
+                    // keeps its clicks and wheel.
+                    if (!reading) Box(Modifier.align(Alignment.BottomEnd)) {
+                        DesktopNavigationRail(controller, listState, !closing)
+                    }
+                    // Above the dim, and clear of the rail: the panel surface ends 20dp left of the capsule.
+                    if (detailsOpen) {
+                        Box(pageInsets.padding(end = DesktopRailReservedWidth)) {
                             DesktopDetailsOverlay(controller, state, !state.busy && !closing)
                         }
                     }
@@ -228,17 +245,16 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
                 // Over everything, at the top edge, without taking room from the bars below it.
                 if (state.busy || closing) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopStart))
                 // Android's "captcha required" notification: a subtle corner pill so background challenges never push
-                // the top bar or page content down.
+                // the top bar or page content down. It sits left of the floating rail instead of under it.
                 if (blockedSites.isNotEmpty() && challenge == null && !reading) {
                     BlockedSitesCornerPill(
                         count = blockedSites.size,
                         onClick = { blockedDialogOpen = true },
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 20.dp),
+                        modifier = Modifier.align(Alignment.BottomEnd)
+                            .padding(end = 20.dp + DesktopRailReservedWidth, bottom = 20.dp),
                     )
                 }
                 }
-                // The vertical bar sits on the window's right edge, like Android's tablet bar.
-                if (!reading) DesktopNavigationRail(controller, listState, !closing)
             }
             // Transient notes used to live in the top bar and never cleared, so one removed repository kept
             // ~70dp of the window and every list below it lost that height. They float over the page now and

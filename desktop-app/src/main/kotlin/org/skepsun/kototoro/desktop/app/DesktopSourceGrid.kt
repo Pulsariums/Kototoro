@@ -56,7 +56,8 @@ internal fun DesktopSourceGrid(controller: DesktopController, state: DesktopAppS
     val inset = LocalDesktopTopInset.current
     org.skepsun.kototoro.core.ui.topbar.FloatingTopBarScaffold(modifier = Modifier.fillMaxSize().testTag("source-pane"),
         backdropColor = Canvas, scrimColor = Canvas, topBar = {
-    Column(Modifier.fillMaxWidth().padding(top = inset, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = inset, end = DesktopRailReservedWidth, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             org.skepsun.kototoro.core.ui.topbar.TopBarTitleBlock(desktopText("nav.browse"))
             DesktopSearchField(query, { query = it }, desktopText("sourceGrid.search"), modifier = Modifier.weight(1f),

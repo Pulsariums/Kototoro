@@ -113,25 +113,27 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
         CompositionLocalProvider(LocalDesktopWindowWidth provides maxWidth, LocalDesktopBackdrop provides backdrop,
             org.skepsun.kototoro.core.ui.glass.LocalGlassTuning provides glassModel.tuning,
             LocalDesktopGlassEnabled provides glassModel.enabled) {
-            Row(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize()) {
                 // Android's floating top chrome: the page draws under it and scrolls beneath it; the bar (the generic
                 // header, the challenge and failure notices, the progress line) floats over the page.
                 val pagePadding = if (reading || listState.screen == DesktopScreen.HOME) 0.dp else 24.dp
-                // The right rail is a full-height sidebar now, so the page can end on its edge: an extra end inset
-                // only reopened the band of background between the rows and the bar.
+                // The navigation bar floats over the page now, so the page runs to the window's right edge and the
+                // bar's capsule covers the corner instead of reserving a column.
                 val pageEndPadding = 0.dp
+                // The capsule overlays the top-right corner, so the top bar keeps its width free of it.
+                val railInset = if (reading) 0.dp else DesktopRailReservedWidth
                 val headerPage = !reading && listState.screen !in OwnChromeScreens
                 // The progress line is not part of the bar: a load must not move the page's own bar and rows.
                 val rootBar = headerPage || challenge != null || (blockedSites.isNotEmpty() && !reading) ||
                     state.error != null
-                Box(Modifier.weight(1f).fillMaxHeight()) {
+                Box(Modifier.fillMaxSize()) {
                 FloatingTopBarScaffold(
                     modifier = Modifier.fillMaxSize(),
                     backdropColor = Canvas, scrimColor = Canvas,
                     // Native video/browser windows cannot be recorded into a layer.
                     recordBackdrop = !reading && listState.screen != DesktopScreen.BROWSER,
                     topBar = { if (rootBar) Column(Modifier.fillMaxWidth()
-                        .padding(start = pagePadding, end = pageEndPadding, top = pagePadding, bottom = 14.dp),
+                        .padding(start = pagePadding, end = pageEndPadding + railInset, top = pagePadding, bottom = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (headerPage) Header(listState, controller, !closing)
                     challenge?.let { pending ->
@@ -237,8 +239,12 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
                     )
                 }
                 }
-                // The vertical bar sits on the window's right edge, like Android's tablet bar.
-                if (!reading) DesktopNavigationRail(controller, listState, !closing)
+                // The vertical bar floats at the window's top-right corner, like Android's tablet bar. Measured at its
+                // own height (unbounded), so the capsule sits at the top instead of being pushed to the bottom by the
+                // column's flexible gap; outside the capsule the page keeps its clicks and wheel.
+                if (!reading) Box(Modifier.align(Alignment.TopEnd).wrapContentHeight(unbounded = true)) {
+                    DesktopNavigationRail(controller, listState, !closing)
+                }
             }
             // Transient notes used to live in the top bar and never cleared, so one removed repository kept
             // ~70dp of the window and every list below it lost that height. They float over the page now and

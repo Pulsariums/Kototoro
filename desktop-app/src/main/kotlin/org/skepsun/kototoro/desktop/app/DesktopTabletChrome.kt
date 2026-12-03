@@ -85,11 +85,11 @@ internal fun DesktopNavigationRail(controller: DesktopController, state: Desktop
     }
     // Android's tablet bar (iPhone Duo's vertical bar): destinations grouped in one capsule along the window's right
     // edge. Windows keeps the labels on, since a desktop window has the height and "更多" reads better named.
-    // The capsule gets a full-height sidebar surface behind it: the column it reserves must read as a panel, not as
-    // an invisible strip that stops the page short of the window edge.
-    Box(Modifier.fillMaxHeight()
-        .width(DesktopVerticalBarEdgeGap * 2 + TabletVerticalBarControlWidth)
-        .background(MaterialTheme.colorScheme.surfaceContainer)
+    // The bar floats over the page instead of holding a full-height column: the host measures it at its own height,
+    // so the capsule sits in the top-right corner and the page runs to the window edge beneath it. No sidebar
+    // surface is drawn behind it — the capsule's own surface is the whole bar.
+    Box(Modifier
+        .width(DesktopRailReservedWidth)
         .testTag("tablet-navigation")) {
         TabletVerticalBar(destinations, selected, navigate, reselect,
             icon = { id, isSelected ->
@@ -136,6 +136,12 @@ internal fun DesktopNavigationRail(controller: DesktopController, state: Desktop
 
 /** Gap between the vertical bar and the window edges; the bar is this much plus [TabletVerticalBarControlWidth] wide. */
 internal val DesktopVerticalBarEdgeGap = 8.dp
+
+/**
+ * The width the floating bar takes from the window's right edge: its control column plus the gap on both sides.
+ * Top bars keep this much free at their end so their buttons never sit under the capsule.
+ */
+internal val DesktopRailReservedWidth = DesktopVerticalBarEdgeGap * 2 + TabletVerticalBarControlWidth
 
 /** The rail id of "更多"; the configured destinations use their own stable ids so navigation never re-maps. */
 internal const val DESKTOP_NAV_MORE_ID = 3

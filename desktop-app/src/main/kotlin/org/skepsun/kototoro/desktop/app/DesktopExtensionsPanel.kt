@@ -27,6 +27,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -38,11 +39,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.core.extensions.SelectedSourcesDeletePlan
 import org.skepsun.kototoro.core.extensions.SelectedSourcesNsfwAction
+import org.skepsun.kototoro.core.ui.buttons.IconButton
 import org.skepsun.kototoro.core.ui.settings.SettingsActionRow
 import org.skepsun.kototoro.core.ui.settings.SettingsGroup
 import org.skepsun.kototoro.core.ui.settings.SettingsInfoRow
@@ -51,6 +54,7 @@ import org.skepsun.kototoro.core.ui.settings.SettingsSectionHeader
 import org.skepsun.kototoro.core.ui.settings.SettingsSplitSwitchRow
 import org.skepsun.kototoro.core.ui.settings.SettingsSwitchRow
 import org.skepsun.kototoro.core.ui.settings.SettingsValueRow
+import org.skepsun.kototoro.settings.compose.SettingsMaterialIcons
 
 /** The Android source/repository/package structure, using the same CMP tabs and repository cards. */
 @Composable
@@ -454,11 +458,18 @@ private fun ManagedSources(
         entries.mapNotNull { packagesBySource[it.source.name]?.id }
             .groupingBy { it }.eachCount().filterValues { it > 1 }.keys
     }
-    // Same lifetime rule as Android's `expandedPackageIdList`: only explicitly opened groups are remembered, and a
-    // filter never opens a group on its own — the user keeps control of the collapse state.
-    var expandedPackages by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(emptyList<String>()) }
-    val collapsedPackageIds = remember(groupPackageIds, expandedPackages) {
-        groupPackageIds - expandedPackages.toSet()
+    // Groups start open, like the list did before grouping; only the groups the user folds are remembered. A filter
+    // never changes this state — it only removes groups whose sources no longer match.
+    var collapsedPackages by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val collapsedPackageIds = remember(groupPackageIds, collapsedPackages) {
+        groupPackageIds intersect collapsedPackages.toSet()
+    }
+    fun togglePackageCollapsed(packageId: String) {
+        collapsedPackages = if (packageId in collapsedPackages) {
+            collapsedPackages - packageId
+        } else {
+            collapsedPackages + packageId
+        }
     }
     val rows = remember(entries, packagesBySource, collapsedPackageIds) {
         buildSourceListRows(entries, packagesBySource, collapsedPackageIds)
@@ -593,59 +604,46 @@ private fun ManagedSources(
                         is DesktopSourceListRow.PackageHeader -> {
                             val members = row.members
                             val memberNames = members.mapTo(LinkedHashSet(members.size)) { it.source.name }
-                            // Android keeps the collapse arrow in selection mode too, so the group can still be
-                            // folded while batch-selecting; the button consumes its tap and never toggles the
-                            // group's checkbox.
-                            val expandToggle: @Composable () -> Unit = {
-                                TextButton(
-                                    onClick = {
-                                        expandedPackages = if (row.packageInfo.id in expandedPackages) {
-                                            expandedPackages - row.packageInfo.id
+                            val allMembersSelected = memberNames.all { it in selected }
+                            // One header for both modes: selection adds the group checkbox on the left, the
+                            // collapse arrow stays on the right. The arrow owns its tap, so pressing it folds the
+                            // group instead of selecting it; the rest of the row is the group toggle.
+                            SettingsActionRow(
+                                title = row.packageInfo.label,
+                                summary = AndroidStrings.format("extension_source_count", row.sourceCount),
+                                verticalPadding = 6.dp,
+                                modifier = Modifier
+                                    .toggleable(
+                                        value = if (selecting) allMembersSelected else !row.collapsed,
+                                        enabled = enabled,
+                                        role = if (selecting) Role.Checkbox else Role.Button,
+                                    ) {
+                                        if (selecting) {
+                                            selected = if (allMembersSelected) selected - memberNames
+                                            else selected + memberNames
                                         } else {
-                                            expandedPackages + row.packageInfo.id
+                                            togglePackageCollapsed(row.packageInfo.id)
                                         }
-                                    },
+                                    }
+                                    .testTag(
+                                        if (selecting) "source-package-selected:${row.packageInfo.id}"
+                                        else "source-package:${row.packageInfo.id}",
+                                    ),
+                            ) {
+                                if (selecting) {
+                                    Checkbox(checked = allMembersSelected, onCheckedChange = null, enabled = enabled)
+                                }
+                                IconButton(
+                                    onClick = { togglePackageCollapsed(row.packageInfo.id) },
                                     enabled = enabled,
                                     modifier = Modifier.testTag("source-package-toggle:${row.packageInfo.id}"),
                                 ) {
-                                    Text(
-                                        if (row.collapsed) {
-                                            desktopText("extensions.showSources", members.size)
-                                        } else {
-                                            desktopText("extensions.hideSources", members.size)
-                                        },
+                                    Icon(
+                                        painter = SettingsMaterialIcons.KeyboardArrowDown,
+                                        contentDescription = AndroidStrings[if (row.collapsed) "expand" else "collapse"],
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.rotate(if (row.collapsed) -90f else 0f),
                                     )
-                                }
-                            }
-                            if (selecting) {
-                                // Android's package header doubles as a checkbox for the whole group.
-                                val allMembersSelected = memberNames.all { it in selected }
-                                SettingsActionRow(
-                                    title = row.packageInfo.label,
-                                    summary = AndroidStrings.format("extension_source_count", members.size),
-                                    verticalPadding = 6.dp,
-                                    modifier = Modifier
-                                        .toggleable(
-                                            value = allMembersSelected,
-                                            enabled = enabled,
-                                            role = Role.Checkbox,
-                                        ) {
-                                            selected = if (allMembersSelected) selected - memberNames
-                                            else selected + memberNames
-                                        }
-                                        .testTag("source-package-selected:${row.packageInfo.id}"),
-                                ) {
-                                    Checkbox(checked = allMembersSelected, onCheckedChange = null, enabled = enabled)
-                                    expandToggle()
-                                }
-                            } else {
-                                SettingsActionRow(
-                                    title = row.packageInfo.label,
-                                    summary = AndroidStrings.format("extension_source_count", members.size),
-                                    verticalPadding = 6.dp,
-                                    modifier = Modifier.testTag("source-package:${row.packageInfo.id}"),
-                                ) {
-                                    expandToggle()
                                 }
                             }
                         }

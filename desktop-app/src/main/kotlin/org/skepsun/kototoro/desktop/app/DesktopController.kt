@@ -182,6 +182,7 @@ internal val DesktopScreen.settingsBackTag: String?
         DesktopScreen.SERVICES -> "services-back"
         DesktopScreen.READER_SETTINGS -> "reader-settings-back"
         DesktopScreen.SOURCE_SETTINGS -> "source-settings-back"
+        DesktopScreen.PREFERENCES -> "source-preferences-back"
         DesktopScreen.STORAGE -> "storage-settings-back"
         DesktopScreen.PLAYBACK_SETTINGS -> "playback-settings-back"
         DesktopScreen.DOWNLOAD_SETTINGS -> "downloads-settings-back"
@@ -4469,6 +4470,8 @@ class DesktopController(
         DesktopScreen.TAG_BLACKLIST, DesktopScreen.SETUP_WIZARD -> showSourceSettings()
         DesktopScreen.READING_STATS, DesktopScreen.RECOMMENDATIONS -> showServices()
         DesktopScreen.SOURCE_TEST, DesktopScreen.EXTENSION_SETTINGS -> showExtensions()
+        // A source's own settings belong to its page, so back returns to that source, not to the settings root.
+        DesktopScreen.PREFERENCES -> explore()
         else -> more()
     }
 

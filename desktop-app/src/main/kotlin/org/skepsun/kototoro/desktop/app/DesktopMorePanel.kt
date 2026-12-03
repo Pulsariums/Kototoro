@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -84,6 +85,8 @@ internal fun DesktopMorePanel(controller: DesktopController, enabled: Boolean, o
         }
     }
     val topInset = Modifier.padding(top = LocalDesktopTopInset.current)
+    // Read here, in composition: the AnimatedContent transitionSpec is not composable in this Compose version.
+    val siblingShiftPx = with(LocalDensity.current) { MoreSiblingShift.roundToPx() }
 
     if (LocalDesktopWindowWidth.current >= 1000.dp) {
         Row(Modifier.fillMaxSize().then(topInset).testTag("settings-two-pane")) {
@@ -129,13 +132,12 @@ internal fun DesktopMorePanel(controller: DesktopController, enabled: Boolean, o
                                 (fadeOut(tween(MoreLevelDuration)) + slideOutHorizontally(tween(MoreLevelDuration)) { -it / 3 })
                         } else if (initial != null && target != null) {
                             // Sibling entries: a short directional fade, up for the entry above and down for the one below.
-                            val shift = with(LocalDensity.current) { MoreSiblingShift.roundToPx() }
                             if (target.ordinal < initial.ordinal) {
-                                (fadeIn(tween(MoreSiblingDuration)) + slideInVertically(tween(MoreSiblingDuration)) { shift }) togetherWith
-                                    (fadeOut(tween(MoreSiblingDuration)) + slideOutVertically(tween(MoreSiblingDuration)) { -shift })
+                                (fadeIn(tween(MoreSiblingDuration)) + slideInVertically(tween(MoreSiblingDuration)) { siblingShiftPx }) togetherWith
+                                    (fadeOut(tween(MoreSiblingDuration)) + slideOutVertically(tween(MoreSiblingDuration)) { -siblingShiftPx })
                             } else {
-                                (fadeIn(tween(MoreSiblingDuration)) + slideInVertically(tween(MoreSiblingDuration)) { -shift }) togetherWith
-                                    (fadeOut(tween(MoreSiblingDuration)) + slideOutVertically(tween(MoreSiblingDuration)) { shift })
+                                (fadeIn(tween(MoreSiblingDuration)) + slideInVertically(tween(MoreSiblingDuration)) { -siblingShiftPx }) togetherWith
+                                    (fadeOut(tween(MoreSiblingDuration)) + slideOutVertically(tween(MoreSiblingDuration)) { siblingShiftPx })
                             }
                         } else {
                             fadeIn(tween(MoreLevelDuration)) togetherWith fadeOut(tween(MoreLevelDuration))

@@ -117,9 +117,13 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
                 // Android's floating top chrome: the page draws under it and scrolls beneath it; the bar (the generic
                 // header, the challenge and failure notices, the progress line) floats over the page.
                 val pagePadding = if (reading || listState.screen == DesktopScreen.HOME) 0.dp else 24.dp
-                // The navigation bar floats over the page now, so the page runs to the window's right edge and the
-                // bar's capsule covers the corner instead of reserving a column.
+                // The top bar keeps the window's full width (it draws over the page), so it takes no end inset. The
+                // page content itself stops clear of the floating rail instead: rows that ran under the capsule were
+                // covered by it on every list page.
                 val pageEndPadding = 0.dp
+                // The floating rail is as tall as its capsule but still covers the page's right edge on the pages
+                // that scroll to the bottom; readers hide it and keep their full width.
+                val contentRailEndPadding = if (reading) 0.dp else DesktopRailReservedWidth
                 val headerPage = !reading && listState.screen !in OwnChromeScreens
                 // The progress line is not part of the bar: a load must not move the page's own bar and rows.
                 val rootBar = headerPage || challenge != null || (blockedSites.isNotEmpty() && !reading) ||
@@ -166,10 +170,11 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
                     // Pages with their own floating bar start it at this inset and scroll beneath it themselves; the
                     // others are placed below the bar.
                     val inset = if (rootBar) inner.calculateTopPadding() else pagePadding
-                    // The page keeps its insets. The navigation bar and the details panel are laid over the whole page
-                    // area instead: the bar reaches the window's bottom edge, and the panel draws above it.
+                    // The page keeps its insets and stops short of the floating rail. The navigation bar and the
+                    // details panel are laid over the whole page area instead: the bar reaches the window's bottom
+                    // edge, and the panel draws above it.
                     val pageInsets = Modifier.fillMaxSize()
-                        .padding(start = pagePadding, end = pageEndPadding, bottom = pagePadding)
+                        .padding(start = pagePadding, end = contentRailEndPadding, bottom = pagePadding)
                         // A reader keeps its own floating toolbars, so a notice above it pushes it down instead.
                         .padding(top = if (listState.screen in OwnChromeScreens || listState.screen in ScrollUnderScreens) 0.dp
                             else inset)
@@ -233,9 +238,10 @@ fun DesktopApp(controller: DesktopController, closing: Boolean = false, fullscre
                     if (!reading) Box(Modifier.align(Alignment.BottomEnd)) {
                         DesktopNavigationRail(controller, listState, !closing)
                     }
-                    // Above the dim, and clear of the rail: the panel surface ends 20dp left of the capsule.
+                    // Above the dim. pageInsets already stops clear of the rail, so the panel must not add the
+                    // reserved width a second time.
                     if (detailsOpen) {
-                        Box(pageInsets.padding(end = DesktopRailReservedWidth)) {
+                        Box(pageInsets) {
                             DesktopDetailsOverlay(controller, state, !state.busy && !closing)
                         }
                     }

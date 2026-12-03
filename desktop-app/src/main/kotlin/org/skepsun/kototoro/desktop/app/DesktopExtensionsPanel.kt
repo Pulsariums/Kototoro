@@ -447,6 +447,22 @@ private fun ManagedSources(
     val entries = remember(state.sources, state.disabledSources, query, filter, activeFacets) {
         filterSourceSwitchEntries(state.sources, query, filter, state.disabledSources, activeFacets)
     }
+    // Android's package grouping: an installed package that ships several sources is one collapsible header. The
+    // package a source belongs to comes from the installed package list, which declares the sources it provides.
+    val packagesBySource = remember(state.installedEntries) { sourcePackagesByName(state.installedEntries) }
+    val groupPackageIds = remember(entries, packagesBySource) {
+        entries.mapNotNull { packagesBySource[it.source.name]?.id }
+            .groupingBy { it }.eachCount().filterValues { it > 1 }.keys
+    }
+    // Same lifetime rule as Android's `expandedPackageIdList`: only explicitly opened groups are remembered, and a
+    // filter never opens a group on its own — the user keeps control of the collapse state.
+    var expandedPackages by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val collapsedPackageIds = remember(groupPackageIds, expandedPackages) {
+        groupPackageIds - expandedPackages.toSet()
+    }
+    val rows = remember(entries, packagesBySource, collapsedPackageIds) {
+        buildSourceListRows(entries, packagesBySource, collapsedPackageIds)
+    }
     // Android's per-selection bulk primitive: one write for the whole selection and the mode ends with it. The filter
     // follows the side the rows moved to, the same rule the confirmation below follows, so the result stays on screen
     // instead of vanishing right after the user pressed the button.
@@ -571,51 +587,116 @@ private fun ManagedSources(
         } else {
             LazyColumn(Modifier.fillMaxWidth().weight(1f)
                 .testTag("source-enable-list")) {
-                itemsIndexed(entries, key = { _, listing -> listing.source.name }) { index, listing ->
+                itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
                     if (index > 0) SettingsRowDivider()
-                    val name = listing.source.name
-                    val summary = listOf(
-                        DesktopSourceLabels.contentType(listing.source.contentType),
-                        DesktopSourceLabels.ecosystem(listing.ecosystem),
-                        listing.source.locale,
-                    ).joinToString(" · ")
-                    if (selecting) {
-                        // Android shares one row for both modes: in selection mode the whole row is the
-                        // checkbox, so a tap joins or leaves the selection instead of flipping the switch.
-                        val isSelected = name in selected
-                        SettingsActionRow(
-                            title = listing.displayName,
-                            summary = summary,
-                            modifier = Modifier
-                                .toggleable(
-                                    value = isSelected,
+                    when (row) {
+                        is DesktopSourceListRow.PackageHeader -> {
+                            val members = row.members
+                            val memberNames = members.mapTo(LinkedHashSet(members.size)) { it.source.name }
+                            // Android keeps the collapse arrow in selection mode too, so the group can still be
+                            // folded while batch-selecting; the button consumes its tap and never toggles the
+                            // group's checkbox.
+                            val expandToggle: @Composable () -> Unit = {
+                                TextButton(
+                                    onClick = {
+                                        expandedPackages = if (row.packageInfo.id in expandedPackages) {
+                                            expandedPackages - row.packageInfo.id
+                                        } else {
+                                            expandedPackages + row.packageInfo.id
+                                        }
+                                    },
                                     enabled = enabled,
-                                    role = Role.Checkbox,
-                                ) { selected = toggleSourceSelection(selected, name) }
-                                .testTag("source-selected:$name"),
-                        ) {
-                            Checkbox(checked = isSelected, onCheckedChange = null, enabled = enabled)
+                                    modifier = Modifier.testTag("source-package-toggle:${row.packageInfo.id}"),
+                                ) {
+                                    Text(
+                                        if (row.collapsed) {
+                                            desktopText("extensions.showSources", members.size)
+                                        } else {
+                                            desktopText("extensions.hideSources", members.size)
+                                        },
+                                    )
+                                }
+                            }
+                            if (selecting) {
+                                // Android's package header doubles as a checkbox for the whole group.
+                                val allMembersSelected = memberNames.all { it in selected }
+                                SettingsActionRow(
+                                    title = row.packageInfo.label,
+                                    summary = AndroidStrings.format("extension_source_count", members.size),
+                                    verticalPadding = 6.dp,
+                                    modifier = Modifier
+                                        .toggleable(
+                                            value = allMembersSelected,
+                                            enabled = enabled,
+                                            role = Role.Checkbox,
+                                        ) {
+                                            selected = if (allMembersSelected) selected - memberNames
+                                            else selected + memberNames
+                                        }
+                                        .testTag("source-package-selected:${row.packageInfo.id}"),
+                                ) {
+                                    Checkbox(checked = allMembersSelected, onCheckedChange = null, enabled = enabled)
+                                    expandToggle()
+                                }
+                            } else {
+                                SettingsActionRow(
+                                    title = row.packageInfo.label,
+                                    summary = AndroidStrings.format("extension_source_count", members.size),
+                                    verticalPadding = 6.dp,
+                                    modifier = Modifier.testTag("source-package:${row.packageInfo.id}"),
+                                ) {
+                                    expandToggle()
+                                }
+                            }
                         }
-                    } else {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            SettingsSplitSwitchRow(
-                                title = listing.displayName,
-                                summary = summary,
-                                checked = name !in state.disabledSources,
-                                enabled = enabled,
-                                onCheckedChange = { controller.setSourceEnabled(name, it) },
-                                onClick = { controller.sourceSettings(name) },
-                                modifier = Modifier.weight(1f),
-                                testTag = "source-settings:$name",
-                                switchTag = "source-enabled:$name",
-                            )
-                            state.jsonSources.firstOrNull { it.id == name }?.let { source ->
-                                org.skepsun.kototoro.core.ui.buttons.IconButton({ controller.removeJsonSource(source.id) },
-                                    enabled = enabled, modifier = Modifier.testTag("json-source-remove:${source.id}")) {
-                                    androidx.compose.material3.Icon(
-                                        org.skepsun.kototoro.reader.ui.compose.design.ReaderPanelIcons.Delete,
-                                        contentDescription = desktopText("jsonSources.remove"),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        is DesktopSourceListRow.SourceRow -> {
+                            val listing = row.listing
+                            val name = listing.source.name
+                            val summary = listOf(
+                                DesktopSourceLabels.contentType(listing.source.contentType),
+                                DesktopSourceLabels.ecosystem(listing.ecosystem),
+                                listing.source.locale,
+                            ).joinToString(" · ")
+                            val indent = if (row.packageId != null) Modifier.padding(start = 24.dp) else Modifier
+                            if (selecting) {
+                                // Android shares one row for both modes: in selection mode the whole row is the
+                                // checkbox, so a tap joins or leaves the selection instead of flipping the switch.
+                                val isSelected = name in selected
+                                SettingsActionRow(
+                                    title = listing.displayName,
+                                    summary = summary,
+                                    modifier = indent
+                                        .toggleable(
+                                            value = isSelected,
+                                            enabled = enabled,
+                                            role = Role.Checkbox,
+                                        ) { selected = toggleSourceSelection(selected, name) }
+                                        .testTag("source-selected:$name"),
+                                ) {
+                                    Checkbox(checked = isSelected, onCheckedChange = null, enabled = enabled)
+                                }
+                            } else {
+                                Row(Modifier.fillMaxWidth().then(indent), verticalAlignment = Alignment.CenterVertically) {
+                                    SettingsSplitSwitchRow(
+                                        title = listing.displayName,
+                                        summary = summary,
+                                        checked = name !in state.disabledSources,
+                                        enabled = enabled,
+                                        onCheckedChange = { controller.setSourceEnabled(name, it) },
+                                        onClick = { controller.sourceSettings(name) },
+                                        modifier = Modifier.weight(1f),
+                                        testTag = "source-settings:$name",
+                                        switchTag = "source-enabled:$name",
+                                    )
+                                    state.jsonSources.firstOrNull { it.id == name }?.let { source ->
+                                        org.skepsun.kototoro.core.ui.buttons.IconButton({ controller.removeJsonSource(source.id) },
+                                            enabled = enabled, modifier = Modifier.testTag("json-source-remove:${source.id}")) {
+                                            androidx.compose.material3.Icon(
+                                                org.skepsun.kototoro.reader.ui.compose.design.ReaderPanelIcons.Delete,
+                                                contentDescription = desktopText("jsonSources.remove"),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
                                 }
                             }
                         }

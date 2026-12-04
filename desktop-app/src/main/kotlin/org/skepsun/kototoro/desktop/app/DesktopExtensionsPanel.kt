@@ -63,6 +63,9 @@ internal fun DesktopExtensionsPanel(controller: DesktopController, closing: Bool
     val state by controller.state.collectAsState()
     var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    // The folded source packages outlive the tab switch: the picked tab's content leaves composition, so keeping the
+    // set inside ManagedSources folded every group again on the way back. Empty means every group is open.
+    var collapsedSourcePackages by remember { mutableStateOf(emptySet<String>()) }
     var adding by remember { mutableStateOf(false) }
     var addError by remember { mutableStateOf<String?>(null) }
     var importing by remember { mutableStateOf(false) }
@@ -94,22 +97,25 @@ internal fun DesktopExtensionsPanel(controller: DesktopController, closing: Bool
         Row(if (inline) Modifier.fillMaxWidth() else Modifier.desktopRailBleed().fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ExtensionManagementTabs(
-                tabs = listOf(
-                    ExtensionManagementTab(
-                        AndroidStrings.format("sources_tab_title", state.sources.size), state.sources.size),
-                    ExtensionManagementTab(
-                        AndroidStrings.format("repositories_tab_title", state.repositories.size + importedRepositories.size),
-                        state.repositories.size + importedRepositories.size),
-                    ExtensionManagementTab(
-                        AndroidStrings.format("packages_tab_title", state.installedEntries.size), state.installedEntries.size,
-                        state.extensionUpdates.size),
-                    ExtensionManagementTab(desktopText("backups.section.EXTENSION_GROUPS"), 0),
-                ),
-                selectedTab = tab,
-                onTabClick = { tab = it },
-            )
-            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+            // The tab strip owns the space left of the actions: as a weighted box it shrinks and scrolls itself instead
+            // of pushing the Settings/Add actions past the pane's right edge in the inline width.
+            Box(Modifier.weight(1f)) {
+                ExtensionManagementTabs(
+                    tabs = listOf(
+                        ExtensionManagementTab(
+                            AndroidStrings.format("sources_tab_title", state.sources.size), state.sources.size),
+                        ExtensionManagementTab(
+                            AndroidStrings.format("repositories_tab_title", state.repositories.size + importedRepositories.size),
+                            state.repositories.size + importedRepositories.size),
+                        ExtensionManagementTab(
+                            AndroidStrings.format("packages_tab_title", state.installedEntries.size), state.installedEntries.size,
+                            state.extensionUpdates.size),
+                        ExtensionManagementTab(desktopText("backups.section.EXTENSION_GROUPS"), 0),
+                    ),
+                    selectedTab = tab,
+                    onTabClick = { tab = it },
+                )
+            }
             // Android keeps this in the top bar's overflow menu, reachable from every tab; same here, next to 添加.
             TextButton({ controller.showExtensionSettings() }, enabled = enabled,
                 modifier = Modifier.testTag("extension-settings-open")) { Text(AndroidStrings["extension_settings"]) }
@@ -118,7 +124,10 @@ internal fun DesktopExtensionsPanel(controller: DesktopController, closing: Bool
             }
         }
         when (tab) {
-            0 -> ManagedSources(controller, state, enabled)
+            0 -> ManagedSources(controller, state, enabled, collapsedSourcePackages) { packageId ->
+                collapsedSourcePackages = if (packageId in collapsedSourcePackages) collapsedSourcePackages - packageId
+                else collapsedSourcePackages + packageId
+            }
             1 -> DesktopExtensionRepositories(controller, state, importedRepositories, enabled, { adding = true })
             2 -> Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -326,8 +335,7 @@ private fun InstalledExtensions(
     modifier: Modifier = Modifier,
 ) {
     var confirm by remember { mutableStateOf<DesktopInstalledEntry?>(null) }
-    // Android's UnifiedPackageList keeps its expanded packages in the screen's own state; the same here, keyed by id.
-    var expanded by remember { mutableStateOf(emptySet<String>()) }
+    // The package row carries package-level facts only; the sources a package declares are the Sources tab's list.
     var query by remember { mutableStateOf("") }
     val entries = state.installedEntries.filter {
         query.isBlank() || it.label.contains(query, true) || it.id.contains(query, true) ||
@@ -370,7 +378,6 @@ private fun InstalledExtensions(
                     if (index > 0) SettingsRowDivider()
                     val update = updates[entry.id]
                     val install = state.extensionInstalls[entry.id]
-                    val hidden = expanded - entry.id
                     SettingsActionRow(
                         title = entry.label,
                         summary = install?.let(::installSummary) ?: (desktopText(
@@ -385,20 +392,6 @@ private fun InstalledExtensions(
                             )),
                         verticalPadding = 6.dp,
                     ) {
-                        // Android expands the package header itself; the row here also owns update/uninstall buttons,
-                        // so its sources hang off a button with the count they would reveal.
-                        if (entry.sourceNames.isNotEmpty()) {
-                            TextButton(
-                                onClick = { expanded = if (entry.id in expanded) hidden else expanded + entry.id },
-                                enabled = enabled,
-                                modifier = Modifier.testTag("extension-sources:${entry.id}"),
-                            ) {
-                                Text(
-                                    if (entry.id in expanded) desktopText("extensions.hideSources", entry.sources)
-                                    else desktopText("extensions.showSources", entry.sources),
-                                )
-                            }
-                        }
                         if (install != null) {
                             // The update started here too; its stage is already in the row's summary.
                             if (install.cancellable) {
@@ -423,30 +416,6 @@ private fun InstalledExtensions(
                             enabled = enabled,
                             modifier = Modifier.testTag("extension-uninstall:${entry.id}"),
                         ) { Text(desktopText("extensions.uninstall")) }
-                    }
-                    if (entry.id in expanded) {
-                        entry.sourceNames.forEach { name ->
-                            val listing = state.sources.firstOrNull { it.source.name == name }
-                            SettingsRowDivider()
-                            // Android's source row: the label opens that source's settings, the switch only enables it.
-                            SettingsSplitSwitchRow(
-                                title = listing?.displayName ?: name,
-                                summary = listing?.let {
-                                    listOf(
-                                        DesktopSourceLabels.contentType(it.source.contentType),
-                                        DesktopSourceLabels.ecosystem(it.ecosystem),
-                                        it.source.locale,
-                                    ).joinToString(" · ")
-                                },
-                                checked = name !in state.disabledSources,
-                                enabled = enabled,
-                                onClick = { controller.sourceSettings(name) },
-                                onCheckedChange = { controller.setSourceEnabled(name, it) },
-                                modifier = Modifier.padding(start = SourceRowIndent),
-                                testTag = "extension-source-open:$name",
-                                switchTag = "extension-source:$name",
-                            )
-                        }
                     }
                 }
             }
@@ -479,6 +448,8 @@ private fun ManagedSources(
     controller: DesktopController,
     state: DesktopAppState,
     enabled: Boolean,
+    collapsedPackageIds: Set<String>,
+    onTogglePackage: (String) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(DesktopSourceEnabledFilter.ALL) }
@@ -501,19 +472,7 @@ private fun ManagedSources(
     // Android's package grouping: an installed package that ships several sources is one collapsible header. The
     // package a source belongs to comes from the installed package list, which declares the sources it provides.
     val packagesBySource = remember(state.installedEntries) { sourcePackagesByName(state.installedEntries) }
-    // Groups start open, like the list did before grouping; only the groups the user folds are remembered. A filter
-    // never changes this state — it only removes groups whose sources no longer match. The header's arrow and the rows
-    // below it are read from this one set, so a click can never fold the model while the header still draws the arrow of
-    // the previous state.
-    var collapsedPackages by remember { mutableStateOf(emptySet<String>()) }
-    val collapsedPackageIds = collapsedPackages
-    fun togglePackageCollapsed(packageId: String) {
-        collapsedPackages = if (packageId in collapsedPackages) {
-            collapsedPackages - packageId
-        } else {
-            collapsedPackages + packageId
-        }
-    }
+    // The fold state is owned by the host panel so it survives the tab switch; an empty set means every group is open.
     val rows = remember(entries, packagesBySource, collapsedPackageIds) {
         buildSourceListRows(entries, packagesBySource, collapsedPackageIds)
     }
@@ -534,9 +493,13 @@ private fun ManagedSources(
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         DesktopSearchField(query, { query = it }, desktopText("sourceList.search"),
             modifier = Modifier.fillMaxWidth(), tag = "source-list-query")
-        // Filtering and bulk controls share one toolbar; the source list owns the remaining viewport.
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Filtering and bulk controls share one toolbar; the source list owns the remaining viewport. The flow wraps
+        // the trailing bulk actions onto a second line when the details pane is narrow (the inline More pane), so the
+        // enable/disable all pair is never clipped at the right edge.
+        FlowRow(Modifier.fillMaxWidth().testTag("source-toolbar"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically) {
             DesktopSourceEnabledFilter.entries.forEach { option ->
                 CompactChoicePill(
                     selected = option == filter,
@@ -545,7 +508,6 @@ private fun ManagedSources(
                     modifier = Modifier.testTag("source-enabled-filter:${option.name}"),
                 )
             }
-            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
             if (!selecting) {
                 TextButton({ selectMode = true }, enabled = enabled && entries.isNotEmpty(),
                     modifier = Modifier.testTag("source-selection-start")) { Text(desktopText("sourceList.select")) }
@@ -663,7 +625,7 @@ private fun ManagedSources(
                                 ) {
                                     Checkbox(checked = allMembersSelected, onCheckedChange = null, enabled = enabled)
                                     IconButton(
-                                        onClick = { togglePackageCollapsed(row.packageInfo.id) },
+                                        onClick = { onTogglePackage(row.packageInfo.id) },
                                         modifier = Modifier.testTag("source-package-toggle:${row.packageInfo.id}"),
                                     ) {
                                         Icon(
@@ -685,7 +647,7 @@ private fun ManagedSources(
                                     // Folding a group only changes this screen's view, so a running action never
                                     // leaves its header dead.
                                     enabled = true,
-                                    onClick = { togglePackageCollapsed(row.packageInfo.id) },
+                                    onClick = { onTogglePackage(row.packageInfo.id) },
                                     testTag = "source-package:${row.packageInfo.id}",
                                     trailing = {
                                         Icon(

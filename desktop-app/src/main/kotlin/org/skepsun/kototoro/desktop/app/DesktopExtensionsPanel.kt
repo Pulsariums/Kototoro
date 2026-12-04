@@ -9,7 +9,6 @@ import org.skepsun.kototoro.core.ui.extensions.ExtensionManagementTabs
 import kotlinx.coroutines.launch
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -47,6 +46,8 @@ import org.skepsun.kototoro.core.extensions.SelectedSourcesNsfwAction
 import org.skepsun.kototoro.core.ui.buttons.IconButton
 import org.skepsun.kototoro.core.ui.progress.LinearProgressIndicator
 import org.skepsun.kototoro.desktop.runtime.DesktopInstallPhase
+import org.skepsun.kototoro.desktop.runtime.DesktopRepositoryCatalog
+import org.skepsun.kototoro.extensions.repo.ExtensionStoreIndex
 import org.skepsun.kototoro.core.ui.settings.SettingsActionRow
 import org.skepsun.kototoro.core.ui.settings.SettingsGroup
 import org.skepsun.kototoro.core.ui.settings.SettingsInfoRow
@@ -80,12 +81,17 @@ internal fun DesktopExtensionsPanel(controller: DesktopController, closing: Bool
         }
     }
     val importedRepositories = remember(state.jsonSources) { importedSourceRepositories(state.jsonSources) }
+    // The More shell draws this page in place, so the saved repositories have not been read into the state yet.
+    androidx.compose.runtime.LaunchedEffect(Unit) { controller.refreshExtensionState() }
     androidx.compose.runtime.LaunchedEffect(state.extensionCatalog) {
         if (state.extensionCatalog != null) { tab = 2; available = true }
     }
-    // "All" lists every saved repository, as Android's packages tab does; read the ones not read yet.
-    androidx.compose.runtime.LaunchedEffect(tab, available) {
-        if (tab == 2 && available && controller.state.value.extensionCatalog == null) controller.selectExtensionCatalog(null)
+    // "All" lists every saved repository, as Android's packages tab does; read the ones not read yet. The key also
+    // watches the repository list, because the panel opens before the saved repositories reach the state above. Both
+    // packages views draw the catalogue, so the read starts on the tab, not on the "available" pill.
+    androidx.compose.runtime.LaunchedEffect(tab, state.repositories) {
+        if (tab == 2 && controller.state.value.extensionCatalog == null &&
+            controller.state.value.repositories.isNotEmpty()) controller.selectExtensionCatalog(null)
     }
     Column(Modifier.fillMaxSize().testTag("extensions-page"),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -145,9 +151,10 @@ internal fun DesktopExtensionsPanel(controller: DesktopController, closing: Bool
                     }
                 }
                 if (available) {
-                    ExtensionCatalog(controller, state, query, { query = it }, enabled, Modifier.weight(1f))
+                    ExtensionCatalog(controller, state, query, { query = it }, enabled, { tab = 1 },
+                        Modifier.weight(1f))
                 } else {
-                    InstalledExtensions(controller, state, enabled,
+                    InstalledExtensions(controller, state, enabled, { tab = 1 },
                         Modifier.weight(1f))
                 }
             }
@@ -189,16 +196,22 @@ private fun ExtensionCatalog(
     query: String,
     onQueryChange: (String) -> Unit,
     enabled: Boolean,
+    onOpenRepositories: () -> Unit,
     modifier: Modifier,
 ) {
     val filter = state.extensionCatalog
     val catalogs = filter?.let(::listOf) ?: state.extensionCatalogs
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        SettingsSectionHeader(
-            if (catalogs.isEmpty()) desktopText("extensions.catalog")
-            else desktopText("extensions.catalogCount", filter?.repository?.name ?: AndroidStrings["all"],
-                catalogs.sumOf { it.extensions.size }),
-        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            SettingsSectionHeader(
+                if (catalogs.isEmpty()) desktopText("extensions.catalog")
+                else desktopText("extensions.catalogCount", filter?.repository?.name ?: AndroidStrings["all"],
+                    catalogs.sumOf { it.extensions.size }),
+                Modifier.weight(1f),
+            )
+            TextButton({ controller.refreshExtensionCatalog() }, enabled = enabled,
+                modifier = Modifier.testTag("packages-refresh")) { Text(desktopText("common.refresh")) }
+        }
         // Android's repository chips: "all" and one per saved repository; a picked one is left with "all" again.
         if (state.repositories.isNotEmpty()) androidx.compose.foundation.lazy.LazyRow(
             Modifier.fillMaxWidth().testTag("extension-repository-filter"),
@@ -233,9 +246,20 @@ private fun ExtensionCatalog(
                     extension.sources.any { it.name.contains(query, true) || it.language.contains(query, true) }
             }
             if (extensions.isEmpty()) {
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    SettingsInfoRow(if (query.isNotBlank()) desktopText("extensions.noResults")
-                        else desktopText("extensions.catalogEmpty"), null)
+                Column(Modifier.weight(1f).fillMaxWidth().padding(32.dp).testTag("packages-empty"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        when {
+                            query.isNotBlank() -> desktopText("extensions.noResults")
+                            state.repositories.isEmpty() -> desktopText("extensions.repositoriesEmpty")
+                            else -> desktopText("extensions.catalogEmpty")
+                        },
+                    )
+                    // Nothing can be read before a repository is saved; send the user to the tab that adds one.
+                    if (query.isBlank() && state.repositories.isEmpty()) {
+                        Button(onOpenRepositories, enabled = enabled) { Text(desktopText("extensions.add")) }
+                    }
                 }
             } else {
                 LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("extension-list")) {
@@ -243,76 +267,93 @@ private fun ExtensionCatalog(
                         "${catalog.repository.indexUrl}\u0000${extension.packageName}"
                     }) { index, (repository, extension) ->
                         if (index > 0) SettingsRowDivider()
-                        val parserPlugin = repository.isParserPlugin(extension)
-                        val cloudstreamPlugin = repository.isCloudstreamPlugin(extension)
-                        val installed = state.installedExtensions[extension.packageName]
-                        val anime = !parserPlugin && extension.packageName.contains(".animeextension.")
-                        val compatible = parserPlugin || cloudstreamPlugin || extension.extensionLib.matches(
-                            // Mihon 1.4-1.6, Tsundoku 1.4/1.6 (checked again on install), Aniyomi generations 12-16.
-                            if (anime) Regex("1[2-6](?:\\.\\d+)*") else Regex("1\\.[456](?:\\.\\d+)*"),
-                        )
-                        val hasPackage = extension.resources.jarUrl.isNotBlank() ||
-                            extension.resources.apkUrl.isNotBlank()
-                        val ecosystem = when {
-                            cloudstreamPlugin -> "Cloudstream"
-                            parserPlugin -> desktopText("extensions.kind.parser")
-                            anime -> "Aniyomi"
-                            extension.packageName.contains(".novelextension.") -> "Tsundoku"
-                            else -> "Mihon"
-                        }
-                        val label = when {
-                            !hasPackage -> desktopText("extensions.noPackage")
-                            !compatible -> desktopText("extensions.unsupportedApi")
-                            installed != null && installed > extension.versionCode ->
-                                desktopText("extensions.newerLocal")
-                            installed == extension.versionCode -> desktopText("extensions.installed")
-                            installed != null -> desktopText("extensions.update")
-                            extension.resources.jarUrl.isBlank() && !parserPlugin && !cloudstreamPlugin ->
-                                desktopText("extensions.installConvert")
-                            else -> desktopText("extensions.install")
-                        }
-                        val install = state.extensionInstalls[extension.packageName]
-                        SettingsActionRow(
-                            title = "${extension.name} · ${extension.versionName} · $ecosystem",
-                            summary = install?.let(::installSummary) ?: extension.sources.takeIf { it.isNotEmpty() }
-                                ?.let { all -> all.take(6).joinToString { "${it.name} (${it.language})" } +
-                                    if (all.size > 6) " +${all.size - 6}" else "" }
-                                ?: desktopText("extensions.sourcesAfterInstall"),
-                            verticalPadding = 10.dp,
-                        ) {
-                            if (install != null) {
-                                // Android draws the same determinate bar when it knows the size, and an indeterminate
-                                // one when it does not; the row keeps its own cancel button instead of a disabled one.
-                                val fraction = install.fraction
-                                if (fraction == null) {
-                                    LinearProgressIndicator(Modifier.weight(1f)
-                                        .testTag("extension-install-progress:${extension.packageName}"))
-                                } else {
-                                    LinearProgressIndicator(progress = { fraction }, modifier = Modifier.weight(1f)
-                                        .testTag("extension-install-progress:${extension.packageName}"))
-                                }
-                                if (install.cancellable) {
-                                    IconButton(
-                                        onClick = { controller.cancelExtensionInstall(install.id) },
-                                        modifier = Modifier.testTag("extension-install-cancel:${extension.packageName}"),
-                                    ) {
-                                        Icon(SettingsMaterialIcons.Close,
-                                            contentDescription = desktopText("common.cancel"),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                }
-                            } else {
-                                Button(
-                                    onClick = { controller.installExtension(extension, repository) },
-                                    enabled = enabled && hasPackage && compatible &&
-                                        (installed == null || installed < extension.versionCode),
-                                    modifier = Modifier.testTag("extension-install:${extension.packageName}"),
-                                ) { Text(label) }
-                            }
-                        }
+                        CatalogExtensionRow(controller, state, repository, extension, enabled)
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * One catalogue package. The "available" list and the packages tab draw the same row, so an installable package
+ * behaves the same in both: same compatibility checks, same install action, same progress bar and cancel button.
+ * [tagPrefix] keeps their test tags apart.
+ */
+@Composable
+private fun CatalogExtensionRow(
+    controller: DesktopController,
+    state: DesktopAppState,
+    repository: DesktopRepositoryCatalog,
+    extension: ExtensionStoreIndex.Extension,
+    enabled: Boolean,
+    tagPrefix: String = "extension-install",
+) {
+    val parserPlugin = repository.isParserPlugin(extension)
+    val cloudstreamPlugin = repository.isCloudstreamPlugin(extension)
+    val installed = state.installedExtensions[extension.packageName]
+    val anime = !parserPlugin && extension.packageName.contains(".animeextension.")
+    val compatible = parserPlugin || cloudstreamPlugin || extension.extensionLib.matches(
+        // Mihon 1.4-1.6, Tsundoku 1.4/1.6 (checked again on install), Aniyomi generations 12-16.
+        if (anime) Regex("1[2-6](?:\\.\\d+)*") else Regex("1\\.[456](?:\\.\\d+)*"),
+    )
+    val hasPackage = extension.resources.jarUrl.isNotBlank() ||
+        extension.resources.apkUrl.isNotBlank()
+    val ecosystem = when {
+        cloudstreamPlugin -> "Cloudstream"
+        parserPlugin -> desktopText("extensions.kind.parser")
+        anime -> "Aniyomi"
+        extension.packageName.contains(".novelextension.") -> "Tsundoku"
+        else -> "Mihon"
+    }
+    val label = when {
+        !hasPackage -> desktopText("extensions.noPackage")
+        !compatible -> desktopText("extensions.unsupportedApi")
+        installed != null && installed > extension.versionCode ->
+            desktopText("extensions.newerLocal")
+        installed == extension.versionCode -> desktopText("extensions.installed")
+        installed != null -> desktopText("extensions.update")
+        extension.resources.jarUrl.isBlank() && !parserPlugin && !cloudstreamPlugin ->
+            desktopText("extensions.installConvert")
+        else -> desktopText("extensions.install")
+    }
+    val install = state.extensionInstalls[extension.packageName]
+    SettingsActionRow(
+        title = "${extension.name} · ${extension.versionName} · $ecosystem",
+        summary = install?.let(::installSummary) ?: extension.sources.takeIf { it.isNotEmpty() }
+            ?.let { all -> all.take(6).joinToString { "${it.name} (${it.language})" } +
+                if (all.size > 6) " +${all.size - 6}" else "" }
+            ?: desktopText("extensions.sourcesAfterInstall"),
+        verticalPadding = 10.dp,
+    ) {
+        if (install != null) {
+            // Android draws the same determinate bar when it knows the size, and an indeterminate
+            // one when it does not; the row keeps its own cancel button instead of a disabled one.
+            val fraction = install.fraction
+            if (fraction == null) {
+                LinearProgressIndicator(Modifier.weight(1f)
+                    .testTag("$tagPrefix-progress:${extension.packageName}"))
+            } else {
+                LinearProgressIndicator(progress = { fraction }, modifier = Modifier.weight(1f)
+                    .testTag("$tagPrefix-progress:${extension.packageName}"))
+            }
+            if (install.cancellable) {
+                IconButton(
+                    onClick = { controller.cancelExtensionInstall(install.id) },
+                    modifier = Modifier.testTag("$tagPrefix-cancel:${extension.packageName}"),
+                ) {
+                    Icon(SettingsMaterialIcons.Close,
+                        contentDescription = desktopText("common.cancel"),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        } else {
+            Button(
+                onClick = { controller.installExtension(extension, repository) },
+                enabled = enabled && hasPackage && compatible &&
+                    (installed == null || installed < extension.versionCode),
+                modifier = Modifier.testTag("$tagPrefix:${extension.packageName}"),
+            ) { Text(label) }
         }
     }
 }
@@ -323,6 +364,7 @@ private fun InstalledExtensions(
     controller: DesktopController,
     state: DesktopAppState,
     enabled: Boolean,
+    onOpenRepositories: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var confirm by remember { mutableStateOf<DesktopInstalledEntry?>(null) }
@@ -333,9 +375,26 @@ private fun InstalledExtensions(
         query.isBlank() || it.label.contains(query, true) || it.id.contains(query, true) ||
             it.sourceNames.any { name -> name.contains(query, true) }
     }
+    // Android's package tab lists what a repository offers next to what is installed. A package that belongs to two
+    // catalogues is drawn once, from the catalogue with the highest version; installed packages leave this list.
+    val installable = state.extensionCatalogs
+        .flatMap { catalog -> catalog.extensions.map { catalog to it } }
+        .filter { (_, extension) -> extension.packageName !in state.installedExtensions }
+        .groupBy { (_, extension) -> extension.packageName }
+        .values.map { group -> group.maxBy { (_, extension) -> extension.versionCode } }
+        .filter { (_, extension) ->
+            query.isBlank() || extension.name.contains(query, true) ||
+                extension.packageName.contains(query, true) ||
+                extension.sources.any { it.name.contains(query, true) || it.language.contains(query, true) }
+        }
     val updates = state.extensionUpdates.associateBy { it.extension.packageName }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        SettingsSectionHeader(desktopText("extensions.installedCount", state.installedEntries.size))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            SettingsSectionHeader(desktopText("extensions.installedCount", state.installedEntries.size),
+                Modifier.weight(1f))
+            TextButton({ controller.refreshExtensionCatalog() }, enabled = enabled,
+                modifier = Modifier.testTag("packages-refresh")) { Text(desktopText("common.refresh")) }
+        }
         DesktopSearchField(query, { query = it }, desktopText("extensions.search"),
             modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp), tag = "installed-extension-search")
         SettingsGroup {
@@ -362,9 +421,22 @@ private fun InstalledExtensions(
         // Composed on demand rather than in a nested lazy list: a second scroll viewport inside a page this short left the
         // removal buttons clipped and unreachable, and the installed set is small enough to lay out row by row.
         SettingsGroup(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).testTag("installed-list")) {
-            if (entries.isEmpty()) {
-                SettingsInfoRow(if (query.isNotBlank()) desktopText("extensions.noResults")
-                    else desktopText("extensions.installedEmpty"), null)
+            if (entries.isEmpty() && installable.isEmpty()) {
+                Column(Modifier.fillMaxWidth().padding(32.dp).testTag("packages-empty"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        when {
+                            query.isNotBlank() -> desktopText("extensions.noResults")
+                            state.repositories.isEmpty() -> desktopText("extensions.repositoriesEmpty")
+                            else -> desktopText("extensions.catalogEmpty")
+                        },
+                    )
+                    // Nothing can be read before a repository is saved; send the user to the tab that adds one.
+                    if (query.isBlank() && state.repositories.isEmpty()) {
+                        Button(onOpenRepositories, enabled = enabled) { Text(desktopText("extensions.add")) }
+                    }
+                }
             } else {
                 entries.forEachIndexed { index, entry ->
                     if (index > 0) SettingsRowDivider()
@@ -448,6 +520,12 @@ private fun InstalledExtensions(
                             )
                         }
                     }
+                }
+                // Android's package tab continues with what the repositories offer; these rows install in place.
+                installable.forEachIndexed { index, (repository, extension) ->
+                    if (entries.isNotEmpty() || index > 0) SettingsRowDivider()
+                    CatalogExtensionRow(controller, state, repository, extension, enabled,
+                        tagPrefix = "packages-installable")
                 }
             }
         }

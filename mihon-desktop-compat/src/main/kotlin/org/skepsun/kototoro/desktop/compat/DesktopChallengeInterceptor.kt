@@ -48,7 +48,7 @@ internal fun installDesktopProxyClient(
  * `NetworkHelper` is final and exposes no client setter. Keep this version-specific field adapter here;
  * no JAR/bytecode changes, no parallel NetworkHelper, and no mutation of OkHttp's immutable client.
  */
-private fun replaceSdkClient(helper: NetworkHelper, client: OkHttpClient): OkHttpClient {
+internal fun replaceSdkClient(helper: NetworkHelper, client: OkHttpClient): OkHttpClient {
     for (name in listOf("client\$delegate", "cloudflareClient\$delegate")) {
         val field = NetworkHelper::class.java.getDeclaredField(name)
         check(field.type == Lazy::class.java && field.trySetAccessible()) { "Pinned SDK client delegate is unavailable: $name" }

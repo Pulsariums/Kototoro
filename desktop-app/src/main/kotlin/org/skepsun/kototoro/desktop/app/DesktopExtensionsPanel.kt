@@ -439,7 +439,7 @@ private fun InstalledExtensions(
                                     ).joinToString(" · ")
                                 },
                                 checked = name !in state.disabledSources,
-                                enabled = enabled,
+                                enabled = enabled && name !in state.lockedSources,
                                 onClick = { controller.sourceSettings(name) },
                                 onCheckedChange = { controller.setSourceEnabled(name, it) },
                                 modifier = Modifier.padding(start = SourceRowIndent),
@@ -730,7 +730,7 @@ private fun ManagedSources(
                                         title = listing.displayName,
                                         summary = summary,
                                         checked = name !in state.disabledSources,
-                                        enabled = enabled,
+                                        enabled = enabled && name !in state.lockedSources,
                                         onCheckedChange = { controller.setSourceEnabled(name, it) },
                                         onClick = { controller.sourceSettings(name) },
                                         modifier = Modifier.weight(1f),

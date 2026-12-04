@@ -65,7 +65,7 @@ import org.skepsun.kototoro.settings.compose.SettingsMaterialIcons
  * Android's "更多" tab, as a master-detail page on the desktop: the sections sit on the left and their entries on the
  * right; opening an entry keeps the section's entries on the left as the level-2 master list, and settings pages are
  * shown in place instead of taking the whole window. Entries that have no page of their own (extensions, downloads,
- * backups, the browser) stay actions and open their screen; the left bar returns to the sections as they do.
+ * backups) stay actions and open their screen; the left bar returns to the sections as they do.
  */
 @Composable
 internal fun DesktopMorePanel(controller: DesktopController, enabled: Boolean, onExitRequest: () -> Unit = {}) {
@@ -82,7 +82,6 @@ internal fun DesktopMorePanel(controller: DesktopController, enabled: Boolean, o
                 DesktopMoreEntry.EXTENSIONS -> controller.showExtensions()
                 DesktopMoreEntry.DOWNLOADS -> controller.showDownloads()
                 DesktopMoreEntry.BACKUPS -> controller.showBackups()
-                DesktopMoreEntry.BROWSER -> controller.browser()
                 else -> Unit
             }
         } else {
@@ -196,7 +195,9 @@ private val MorePaneWidth = 280.dp
 private fun DesktopMoreSectionList(selected: DesktopMoreSection, enabled: Boolean, onSelect: (DesktopMoreSection) -> Unit) {
     val tokens = LocalInterfaceStyleTokens.current
     val isIosStyle = LocalDesktopInterfaceStyle.current == DesktopInterfaceStyle.IOS
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
+    // The 8 dp top matches SettingsSectionHeader, so the left list and the right pane start on the same line.
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+        .padding(start = 24.dp, end = 24.dp, top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         DesktopMoreSection.entries.forEach { candidate ->
             val isSelected = candidate == selected
@@ -236,7 +237,9 @@ private fun DesktopMoreEntryList(
 ) {
     val tokens = LocalInterfaceStyleTokens.current
     val isIosStyle = LocalDesktopInterfaceStyle.current == DesktopInterfaceStyle.IOS
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
+    // Same 8 dp top as the level-1 list above, so both left levels keep their first row on one line.
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+        .padding(start = 24.dp, end = 24.dp, top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(tokens.sectionCornerRadius))
@@ -446,9 +449,11 @@ private fun DesktopMoreInlineContent(
         DesktopMoreEntry.CRASH_LOGS -> Box(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
             DesktopCrashLogsPage(controller, state, inline = true)
         }
+        DesktopMoreEntry.BROWSER -> Box(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
+            BrowserPanel(controller.session, inline = true)
+        }
         DesktopMoreEntry.SUPPORT -> DesktopMoreSupportLinks(controller, enabled)
-        DesktopMoreEntry.EXTENSIONS, DesktopMoreEntry.DOWNLOADS, DesktopMoreEntry.BACKUPS,
-        DesktopMoreEntry.BROWSER -> Unit
+        DesktopMoreEntry.EXTENSIONS, DesktopMoreEntry.DOWNLOADS, DesktopMoreEntry.BACKUPS -> Unit
     }
 }
 
@@ -622,7 +627,7 @@ private enum class DesktopMoreEntry(val section: DesktopMoreSection, val icon: S
     ;
 
     val isAction: Boolean
-        get() = this == EXTENSIONS || this == DOWNLOADS || this == BACKUPS || this == BROWSER
+        get() = this == EXTENSIONS || this == DOWNLOADS || this == BACKUPS
 
     val title: String
         get() = when (this) {

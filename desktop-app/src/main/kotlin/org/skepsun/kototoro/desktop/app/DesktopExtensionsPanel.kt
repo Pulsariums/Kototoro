@@ -60,7 +60,13 @@ import org.skepsun.kototoro.settings.compose.SettingsMaterialIcons
 
 /** The Android source/repository/package structure, using the same CMP tabs and repository cards. */
 @Composable
-internal fun DesktopExtensionsPanel(controller: DesktopController, closing: Boolean, inline: Boolean = false) {
+internal fun DesktopExtensionsPanel(
+    controller: DesktopController,
+    closing: Boolean,
+    inline: Boolean = false,
+    /** A host that mirrors the source list in its own column supplies this; the full page keeps the screen route. */
+    onOpenSource: ((String) -> Unit)? = null,
+) {
     val state by controller.state.collectAsState()
     var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
@@ -130,10 +136,10 @@ internal fun DesktopExtensionsPanel(controller: DesktopController, closing: Bool
             }
         }
         when (tab) {
-            0 -> ManagedSources(controller, state, enabled, collapsedSourcePackages) { packageId ->
+            0 -> ManagedSources(controller, state, enabled, collapsedSourcePackages, { packageId ->
                 collapsedSourcePackages = if (packageId in collapsedSourcePackages) collapsedSourcePackages - packageId
                 else collapsedSourcePackages + packageId
-            }
+            }, onOpenSource)
             1 -> DesktopExtensionRepositories(controller, state, importedRepositories, enabled, { adding = true })
             2 -> Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -164,7 +170,7 @@ internal fun DesktopExtensionsPanel(controller: DesktopController, closing: Bool
                         Modifier.weight(1f))
                 } else {
                     InstalledExtensions(controller, state, enabled, { tab = 1 },
-                        Modifier.weight(1f))
+                        Modifier.weight(1f), onOpenSource)
                 }
             }
             3 -> DesktopSourceGroupsTab(controller, Modifier.weight(1f))
@@ -375,6 +381,7 @@ private fun InstalledExtensions(
     enabled: Boolean,
     onOpenRepositories: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenSource: ((String) -> Unit)? = null,
 ) {
     var confirm by remember { mutableStateOf<DesktopInstalledEntry?>(null) }
     // The package row carries package-level facts only; the sources a package declares are the Sources tab's list.
@@ -505,7 +512,7 @@ private fun InstalledExtensions(
                                 },
                                 checked = name !in state.disabledSources,
                                 enabled = enabled && name !in state.lockedSources,
-                                onClick = { controller.sourceSettings(name) },
+                                onClick = { if (onOpenSource != null) onOpenSource(name) else controller.sourceSettings(name) },
                                 onCheckedChange = { controller.setSourceEnabled(name, it) },
                                 modifier = Modifier.padding(start = SourceRowIndent),
                                 testTag = "extension-source-open:$name",
@@ -552,6 +559,7 @@ private fun ManagedSources(
     enabled: Boolean,
     collapsedPackageIds: Set<String>,
     onTogglePackage: (String) -> Unit,
+    onOpenSource: ((String) -> Unit)? = null,
 ) {
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(DesktopSourceEnabledFilter.ALL) }
@@ -796,7 +804,7 @@ private fun ManagedSources(
                                         checked = name !in state.disabledSources,
                                         enabled = enabled && name !in state.lockedSources,
                                         onCheckedChange = { controller.setSourceEnabled(name, it) },
-                                        onClick = { controller.sourceSettings(name) },
+                                        onClick = { if (onOpenSource != null) onOpenSource(name) else controller.sourceSettings(name) },
                                         modifier = Modifier.weight(1f),
                                         testTag = "source-settings:$name",
                                         switchTag = "source-enabled:$name",

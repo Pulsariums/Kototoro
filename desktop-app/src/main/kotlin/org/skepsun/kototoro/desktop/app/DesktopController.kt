@@ -4678,6 +4678,17 @@ class DesktopController(
                 selectedSource = listing ?: it.selectedSource) }
     }
 
+    /**
+     * Loads a source's preference tree for the More shell's in-place sub-level. [sourceSettings] keeps its own screen
+     * route; this one leaves the current screen alone so the third level can sit beside the More column instead of
+     * replacing the window with the source's full page.
+     */
+    fun loadSourcePreferences(name: String) = navigate {
+        val listing = state.value.sources.firstOrNull { it.source.name == name }
+        val screen = session.sources.getPreferences(name)
+        mutableState.update { it.copy(preferences = screen, selectedSource = listing ?: it.selectedSource) }
+    }
+
     fun updatePreference(node: SourcePreferenceNode, value: SourcePreferenceValue) = action {
         val screen = requireNotNull(state.value.preferences)
         node.actionUrl?.let { url ->

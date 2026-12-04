@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,7 +65,8 @@ import org.skepsun.kototoro.settings.compose.SettingsMaterialIcons
 /**
  * Android's "更多" tab, as a master-detail page on the desktop: the sections sit on the left and their entries on the
  * right; opening an entry keeps the section's entries on the left as the level-2 master list, and its page is shown in
- * place instead of taking the whole window. Every entry has an inline page, so the left bar only moves between levels.
+ * place instead of taking the whole window. A page that owns a list (the extension manager's sources) pushes another
+ * level, so the left bar mirrors whatever depth the page offers and "‹ back" pops one level at a time.
  */
 @Composable
 internal fun DesktopMorePanel(controller: DesktopController, enabled: Boolean, onExitRequest: () -> Unit = {}) {
@@ -72,37 +74,77 @@ internal fun DesktopMorePanel(controller: DesktopController, enabled: Boolean, o
     var dialog by remember { mutableStateOf<DesktopMoreDialog?>(null) }
     var section by remember { mutableStateOf(DesktopMoreSection.CONTENT) }
     var opened by remember { mutableStateOf<DesktopMoreEntry?>(null) }
+    // The levels a page opened inside the entry. The column draws the last one; "‹ back" pops it, so any page that
+    // offers a list can keep drilling down without the stack being capped at a fixed depth.
+    var trail by remember { mutableStateOf<List<MoreSubTarget>>(emptyList()) }
 
-    // Every entry draws its page in the detail pane; nothing leaves this page for a screen of its own.
-    val open: (DesktopMoreEntry) -> Unit = { entry -> opened = entry }
+    fun closeEntry() {
+        opened = null
+        trail = emptyList()
+    }
+
+    fun openEntry(entry: DesktopMoreEntry) {
+        opened = entry
+        trail = emptyList()
+    }
+
+    fun pushSub(target: MoreSubTarget) {
+        trail = trail + target
+    }
+
+    fun popSub() {
+        trail = trail.dropLast(1)
+    }
+
+    fun selectSub(key: String) {
+        val current = trail.lastOrNull() ?: return
+        trail = trail.dropLast(1) + current.withKey(key)
+    }
+
     val topInset = Modifier.padding(top = LocalDesktopTopInset.current)
     // Read here, in composition: the AnimatedContent transitionSpec is not composable in this Compose version.
     val siblingShiftPx = with(LocalDensity.current) { MoreSiblingShift.roundToPx() }
+    val leftState = when {
+        opened == null -> MoreLeftState.Sections
+        trail.isEmpty() -> MoreLeftState.Entries(opened!!)
+        else -> {
+            val entry = opened!!
+            val level = trail.size
+            // The first deeper level goes back to the section's entry list; a deeper one goes back to the level below.
+            val backLabel = if (level == 1) desktopMoreSectionLabel(entry.section) else trail[level - 2].title
+            MoreLeftState.Deeper(entry, trail.last(), level, backLabel)
+        }
+    }
 
     if (LocalDesktopWindowWidth.current >= 1000.dp) {
         Row(Modifier.fillMaxSize().then(topInset).testTag("settings-two-pane")) {
             Box(Modifier.width(MorePaneWidth).fillMaxHeight()) {
                 AnimatedContent(
-                    targetState = opened,
+                    targetState = leftState,
                     modifier = Modifier.fillMaxSize().clipToBounds(),
+                    // A selection change inside one level keeps its key, so only a level change earns the slide.
+                    contentKey = { it.key },
                     transitionSpec = {
-                        if (initialState == null && targetState != null) {
-                            // The section list slides left while the entry list arrives from the left.
-                            (fadeIn(tween(MoreLevelDuration)) + slideInHorizontally(tween(MoreLevelDuration)) { -it }) togetherWith
-                                (fadeOut(tween(MoreLevelDuration)) + slideOutHorizontally(tween(MoreLevelDuration)) { -it })
-                        } else if (initialState != null && targetState == null) {
-                            (fadeIn(tween(MoreLevelDuration)) + slideInHorizontally(tween(MoreLevelDuration)) { -it }) togetherWith
-                                (fadeOut(tween(MoreLevelDuration)) + slideOutHorizontally(tween(MoreLevelDuration)) { it })
-                        } else {
-                            fadeIn(tween(MoreLevelDuration)) togetherWith fadeOut(tween(MoreLevelDuration))
+                        val initialDepth = initialState.depth
+                        val targetDepth = targetState.depth
+                        when {
+                            targetDepth > initialDepth ->
+                                (fadeIn(tween(MoreLevelDuration)) + slideInHorizontally(tween(MoreLevelDuration)) { -it }) togetherWith
+                                    (fadeOut(tween(MoreLevelDuration)) + slideOutHorizontally(tween(MoreLevelDuration)) { -it })
+                            targetDepth < initialDepth ->
+                                (fadeIn(tween(MoreLevelDuration)) + slideInHorizontally(tween(MoreLevelDuration)) { -it }) togetherWith
+                                    (fadeOut(tween(MoreLevelDuration)) + slideOutHorizontally(tween(MoreLevelDuration)) { it })
+                            else -> fadeIn(tween(MoreLevelDuration)) togetherWith fadeOut(tween(MoreLevelDuration))
                         }
                     },
                     label = "more-master",
-                ) { entry ->
-                    if (entry == null) {
-                        DesktopMoreSectionList(section, enabled) { section = it }
-                    } else {
-                        DesktopMoreEntryList(entry.section, entry, enabled, onBack = { opened = null }, onOpen = open)
+                ) { level ->
+                    when (level) {
+                        MoreLeftState.Sections -> DesktopMoreSectionList(section, enabled) { section = it }
+                        is MoreLeftState.Entries -> DesktopMoreEntryList(level.entry.section, level.entry, enabled,
+                            onBack = ::closeEntry, onOpen = ::openEntry)
+                        is MoreLeftState.Deeper -> DesktopMoreSubLevelList(level.backLabel, level.target, state, enabled,
+                            onBack = ::popSub, onSelect = ::selectSub)
                     }
                 }
             }
@@ -138,9 +180,30 @@ internal fun DesktopMorePanel(controller: DesktopController, enabled: Boolean, o
                     label = "more-detail",
                 ) { entry ->
                     if (entry == null) {
-                        DesktopMoreSectionBody(section, enabled, open)
+                        DesktopMoreSectionBody(section, enabled, ::openEntry)
                     } else {
-                        DesktopMoreInlinePane(entry, controller, state, enabled, onExitRequest) { dialog = it }
+                        AnimatedContent(
+                            targetState = trail.lastOrNull(),
+                            modifier = Modifier.fillMaxSize(),
+                            transitionSpec = {
+                                if (initialState == null && targetState != null) {
+                                    (fadeIn(tween(MoreLevelDuration)) + slideInHorizontally(tween(MoreLevelDuration)) { -it / 3 }) togetherWith
+                                        (fadeOut(tween(MoreLevelDuration)) + slideOutHorizontally(tween(MoreLevelDuration)) { it / 3 })
+                                } else if (initialState != null && targetState == null) {
+                                    (fadeIn(tween(MoreLevelDuration)) + slideInHorizontally(tween(MoreLevelDuration)) { it / 3 }) togetherWith
+                                        (fadeOut(tween(MoreLevelDuration)) + slideOutHorizontally(tween(MoreLevelDuration)) { -it / 3 })
+                                } else {
+                                    fadeIn(tween(MoreSiblingDuration)) togetherWith fadeOut(tween(MoreSiblingDuration))
+                                }
+                            },
+                            label = "more-sub-detail",
+                        ) { target ->
+                            if (target == null) {
+                                DesktopMoreInlinePane(entry, controller, state, enabled, onExitRequest, ::pushSub) { dialog = it }
+                            } else {
+                                DesktopMoreSubPane(target, controller, state)
+                            }
+                        }
                     }
                 }
             }
@@ -150,20 +213,21 @@ internal fun DesktopMorePanel(controller: DesktopController, enabled: Boolean, o
             .padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
             DesktopMoreSection.entries.forEach { candidate ->
-                DesktopMoreSectionBodyContent(candidate, enabled, open)
+                DesktopMoreSectionBodyContent(candidate, enabled, ::openEntry)
             }
         }
     } else {
         val entry = opened!!
         Column(Modifier.fillMaxSize().then(topInset)) {
-            DesktopMoreLevelHeader(entry, onBack = { opened = null }, backTag = "more-back",
+            DesktopMoreLevelHeader(entry, onBack = ::closeEntry, backTag = "more-back",
                 trailing = if (entry == DesktopMoreEntry.CRASH_LOGS) {
                     { TextButton(onClick = { controller.clearCrashLogs() }, enabled = enabled, modifier = Modifier.testTag("crash-logs-clear")) {
                         Text(AndroidStrings["clear"])
                     } }
                 } else null)
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                DesktopMoreInlineContent(entry, controller, state, enabled, onExitRequest) { dialog = it }
+                DesktopMoreInlineContent(entry, controller, state, enabled, onExitRequest,
+                    onOpenSource = { controller.sourceSettings(it) }) { dialog = it }
             }
         }
     }
@@ -177,42 +241,102 @@ private val MoreSiblingShift = 14.dp
 /** The width of the left list column; a name for the number the master-detail split has always used. */
 private val MorePaneWidth = 280.dp
 
+/**
+ * One row of any left-column level. Sections, entries and page-owned lists all use this row, so the levels share the
+ * corner radius, the 16/12 dp inner padding, the title/summary typography and the selection rule; only the leading
+ * icon differs. The icon slot stays laid out when a row has no icon, which keeps the text column of every level on one
+ * line instead of letting the section labels drift left of the entry titles.
+ */
+@Composable
+private fun DesktopMoreRow(
+    title: String,
+    summary: String?,
+    icon: String?,
+    selected: Boolean,
+    enabled: Boolean,
+    testTag: String,
+    onClick: () -> Unit,
+) {
+    val tokens = LocalInterfaceStyleTokens.current
+    val isIosStyle = LocalDesktopInterfaceStyle.current == DesktopInterfaceStyle.IOS
+    val background by animateColorAsState(
+        if (selected) {
+            // Same two-branch rule as the navigation rail: the accent indicator on iOS, the Material container
+            // colour otherwise.
+            if (isIosStyle) MaterialTheme.colorScheme.onSurface.copy(alpha = .10f)
+            else MaterialTheme.colorScheme.secondaryContainer
+        } else Color.Transparent,
+        tween(MoreLevelDuration),
+        label = "more-row-selection",
+    )
+    Row(Modifier.fillMaxWidth()
+        .clip(RoundedCornerShape(tokens.sectionCornerRadius))
+        .background(background)
+        .clickable(enabled = enabled, onClick = onClick)
+        .padding(horizontal = 16.dp, vertical = 12.dp)
+        .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) {
+            SettingsLeadingIcon(
+                imageVector = SettingsMaterialIcons.Settings,
+                icon = painterResource(icon),
+                tone = SettingsIconTone.SECONDARY,
+            )
+        } else {
+            Spacer(Modifier.size(tokens.settingsItemIconContainerSize))
+            Spacer(Modifier.width(14.dp))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium,
+                color = selectedContentColor(selected, isIosStyle))
+            summary?.let { text ->
+                Text(text, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
+                    overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/** "‹ <parent>", the one row every level above the first starts with. */
+@Composable
+private fun DesktopMoreBackRow(label: String, enabled: Boolean, onBack: () -> Unit) {
+    val tokens = LocalInterfaceStyleTokens.current
+    Row(Modifier.fillMaxWidth()
+        .clip(RoundedCornerShape(tokens.sectionCornerRadius))
+        .clickable(enabled = enabled, onClick = onBack)
+        .padding(vertical = 12.dp)
+        .testTag("more-back"),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource("icons/ic_arrow_forward.svg"), desktopText("common.back"), tint = Ink,
+            modifier = Modifier.size(18.dp).graphicsLayer(scaleX = -1f))
+        Spacer(Modifier.width(4.dp))
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = Ink,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 /** The level-1 half of the page: the three sections, each one a row with the selection container behind it. */
 @Composable
 private fun DesktopMoreSectionList(selected: DesktopMoreSection, enabled: Boolean, onSelect: (DesktopMoreSection) -> Unit) {
-    val tokens = LocalInterfaceStyleTokens.current
-    val isIosStyle = LocalDesktopInterfaceStyle.current == DesktopInterfaceStyle.IOS
     // The right pane opens on a 14 sp/20 dp line inset 8 dp (SettingsSectionHeader at 8 + its leading), so its first
     // baseline sits at 22.8 dp. This list's 16 sp/24 dp line starts after the row's 12 dp padding, giving a baseline at
     // top + 12 + 17.5 dp: matching 22.8 dp needs a negative inset, so text baselines cannot be aligned with padding.
-    // 16 dp is used here instead so the selection container keeps clear of the window edge; the level below uses the
-    // same value so both left levels start on one line.
+    // 16 dp is used here instead so the selection container keeps clear of the window edge; every deeper level uses
+    // the same value so all left levels start on one line.
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
         .padding(start = 24.dp, end = 24.dp, top = 16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         DesktopMoreSection.entries.forEach { candidate ->
-            val isSelected = candidate == selected
-            val background by animateColorAsState(
-                if (isSelected) {
-                    // Same two-branch rule as the navigation rail: the accent indicator on iOS, the Material
-                    // container colour otherwise.
-                    if (isIosStyle) MaterialTheme.colorScheme.onSurface.copy(alpha = .10f)
-                    else MaterialTheme.colorScheme.secondaryContainer
-                } else Color.Transparent,
-                tween(MoreLevelDuration),
-                label = "more-section-selection",
-            )
-            Row(Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(tokens.sectionCornerRadius))
-                .background(background)
-                .clickable(enabled = enabled) { onSelect(candidate) }
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-                .testTag("settings-section:${candidate.name}"),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text(desktopMoreSectionLabel(candidate), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium,
-                    color = selectedContentColor(isSelected, isIosStyle))
-            }
+            DesktopMoreRow(
+                title = desktopMoreSectionLabel(candidate),
+                summary = null,
+                icon = null,
+                selected = candidate == selected,
+                enabled = enabled,
+                testTag = "settings-section:${candidate.name}",
+            ) { onSelect(candidate) }
         }
     }
 }
@@ -226,62 +350,68 @@ private fun DesktopMoreEntryList(
     onBack: () -> Unit,
     onOpen: (DesktopMoreEntry) -> Unit,
 ) {
-    val tokens = LocalInterfaceStyleTokens.current
-    val isIosStyle = LocalDesktopInterfaceStyle.current == DesktopInterfaceStyle.IOS
-    // Same 6 dp top as the level-1 list above, so both left levels keep their first row on one line. The back row's
-    // 14 sp/20 dp text lands at 6 + 12 + 14.8 = 32.8 dp, while the breadcrumb's first baseline is 20.8 dp: a negative
-    // inset would be needed to meet it exactly, so the two columns share the 6 dp inset instead.
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
         .padding(start = 24.dp, end = 24.dp, top = 16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(tokens.sectionCornerRadius))
-            .clickable(enabled = enabled, onClick = onBack)
-            .padding(vertical = 12.dp)
-            .testTag("more-back"),
-            verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource("icons/ic_arrow_forward.svg"), desktopText("common.back"), tint = Ink,
-                modifier = Modifier.size(18.dp).graphicsLayer(scaleX = -1f))
-            Spacer(Modifier.width(4.dp))
-            Text(desktopText("more.sections"), style = MaterialTheme.typography.bodyMedium, color = Ink,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+        DesktopMoreBackRow(desktopText("more.sections"), enabled, onBack)
         DesktopMoreEntry.entries.filter { it.section == section }.forEach { candidate ->
-            val isSelected = candidate == selected
-            val background by animateColorAsState(
-                if (isSelected) {
-                    if (isIosStyle) MaterialTheme.colorScheme.onSurface.copy(alpha = .10f)
-                    else MaterialTheme.colorScheme.secondaryContainer
-                } else Color.Transparent,
-                tween(MoreLevelDuration),
-                label = "more-entry-selection",
-            )
-            Row(Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(tokens.sectionCornerRadius))
-                .background(background)
-                .clickable(enabled = enabled) { onOpen(candidate) }
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-                .testTag("more-entry:${candidate.name}"),
-                verticalAlignment = Alignment.CenterVertically) {
-                candidate.icon?.let { icon ->
-                    SettingsLeadingIcon(
-                        imageVector = SettingsMaterialIcons.Settings,
-                        icon = painterResource(icon),
-                        tone = SettingsIconTone.SECONDARY,
-                    )
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(candidate.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium,
-                        color = selectedContentColor(isSelected, isIosStyle))
-                    candidate.summary?.let { summary ->
-                        Text(summary, style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
-                            overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
+            DesktopMoreRow(
+                title = candidate.title,
+                summary = candidate.summary,
+                icon = candidate.icon,
+                selected = candidate == selected,
+                enabled = enabled,
+                testTag = "more-entry:${candidate.name}",
+            ) { onOpen(candidate) }
         }
+    }
+}
+
+/**
+ * The level-3+ half: the list an entry page owns, mirrored beside its page. The selected row is the one whose detail
+ * the right pane shows; "‹ back" pops one level from the stack, whatever the depth.
+ */
+@Composable
+private fun DesktopMoreSubLevelList(
+    backLabel: String,
+    target: MoreSubTarget,
+    state: DesktopAppState,
+    enabled: Boolean,
+    onBack: () -> Unit,
+    onSelect: (String) -> Unit,
+) {
+    val rows = moreSubRows(target, state)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+        .padding(start = 24.dp, end = 24.dp, top = 16.dp)
+        .testTag("more-sub-list:${target.kind.name}"),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        DesktopMoreBackRow(backLabel, enabled, onBack)
+        rows.forEach { row ->
+            DesktopMoreRow(
+                title = row.title,
+                summary = row.summary,
+                icon = row.icon,
+                selected = row.key == target.key,
+                enabled = enabled,
+                testTag = row.testTag,
+            ) { onSelect(row.key) }
+        }
+    }
+}
+
+/** The rows a deeper level offers, read from the live state so a page changes them without a second copy. */
+private fun moreSubRows(target: MoreSubTarget, state: DesktopAppState): List<MoreLevelRow> = when (target) {
+    is MoreSubTarget.Source -> state.sources.map { listing ->
+        MoreLevelRow(
+            key = listing.source.name,
+            title = listing.displayName,
+            summary = listOf(
+                DesktopSourceLabels.contentType(listing.source.contentType),
+                DesktopSourceLabels.ecosystem(listing.ecosystem),
+                listing.source.locale,
+            ).joinToString(" · "),
+            testTag = "more-sub:source:${listing.source.name}",
+        )
     }
 }
 
@@ -343,6 +473,7 @@ private fun DesktopMoreInlinePane(
     state: DesktopAppState,
     enabled: Boolean,
     onExitRequest: () -> Unit,
+    onOpenSub: (MoreSubTarget) -> Unit,
     onDialog: (DesktopMoreDialog) -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
@@ -354,7 +485,31 @@ private fun DesktopMoreInlinePane(
         } else null)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            DesktopMoreInlineContent(entry, controller, state, enabled, onExitRequest, onDialog)
+            DesktopMoreInlineContent(entry, controller, state, enabled, onExitRequest,
+                onOpenSource = { onOpenSub(MoreSubTarget.Source(it, entry.title)) }, onDialog = onDialog)
+        }
+    }
+}
+
+/**
+ * The right pane of a deeper level. The page itself is the selected row's detail; a page that has no list of its own
+ * never reaches here, so the stack only grows where the user can actually pick a different item.
+ */
+@Composable
+private fun DesktopMoreSubPane(
+    target: MoreSubTarget,
+    controller: DesktopController,
+    state: DesktopAppState,
+) {
+    when (target) {
+        is MoreSubTarget.Source -> {
+            LaunchedEffect(target.key) { controller.loadSourcePreferences(target.key) }
+            // A stale tree from another source would draw the wrong page for a frame; wait for this source's own tree.
+            if (state.preferences?.source?.name == target.key) {
+                Box(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
+                    DesktopSourcePreferences(controller, state)
+                }
+            }
         }
     }
 }
@@ -410,6 +565,7 @@ private fun DesktopMoreInlineContent(
     state: DesktopAppState,
     enabled: Boolean,
     onExitRequest: () -> Unit,
+    onOpenSource: (String) -> Unit,
     onDialog: (DesktopMoreDialog) -> Unit,
 ) {
     when (entry) {
@@ -447,7 +603,7 @@ private fun DesktopMoreInlineContent(
         }
         // The three content pages keep their own scrolling and toolbars; the breadcrumb above is their only chrome.
         DesktopMoreEntry.EXTENSIONS -> Box(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
-            DesktopExtensionsPanel(controller, closing = !enabled, inline = true)
+            DesktopExtensionsPanel(controller, closing = !enabled, inline = true, onOpenSource = onOpenSource)
         }
         DesktopMoreEntry.DOWNLOADS -> Box(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
             DesktopDownloadsPanel(controller, closing = !enabled, inline = true)
@@ -592,6 +748,67 @@ private fun DesktopMoreDialogs(
         null -> Unit
     }
 }
+
+/**
+ * What the left column draws. [Sections] and [Entries] are the fixed two levels; [Deeper] is the top of the stack a
+ * page pushed, so its depth grows with the stack instead of stopping at a third level. [key] names the level, not the
+ * selected row: changing the selection must not replay the level transition.
+ */
+private sealed interface MoreLeftState {
+    val depth: Int
+    val key: Int
+
+    data object Sections : MoreLeftState {
+        override val depth = 0
+        override val key = 0
+    }
+
+    data class Entries(val entry: DesktopMoreEntry) : MoreLeftState {
+        override val depth = 1
+        override val key = 1 + entry.ordinal
+    }
+
+    data class Deeper(
+        val entry: DesktopMoreEntry,
+        val target: MoreSubTarget,
+        val level: Int,
+        /** The upper level's name, printed by "‹ <name>". */
+        val backLabel: String,
+    ) : MoreLeftState {
+        override val depth = level + 1
+        override val key = 100 + level * 10 + target.kind.ordinal
+    }
+}
+
+/** A row a deeper level offers; the same shape for every page that supplies a list. */
+private data class MoreLevelRow(
+    val key: String,
+    val title: String,
+    val summary: String? = null,
+    val icon: String? = null,
+    val testTag: String,
+)
+
+/**
+ * A level below the entry list. A page pushes one by calling its `onOpenSource`-style callback; the More shell does not
+ * need to know how the page drew the list, only that a row was chosen.
+ */
+private sealed interface MoreSubTarget {
+    val key: String
+    val kind: MoreSubKind
+
+    /** The name of this level; a level pushed on top of it prints it in its "‹ back" row. */
+    val title: String
+
+    fun withKey(key: String): MoreSubTarget
+
+    data class Source(override val key: String, override val title: String) : MoreSubTarget {
+        override val kind = MoreSubKind.SOURCES
+        override fun withKey(key: String) = Source(key, title)
+    }
+}
+
+private enum class MoreSubKind { SOURCES }
 
 /** The categories the wide settings window lists on the left; each one draws its entries on the right. */
 private enum class DesktopMoreSection {

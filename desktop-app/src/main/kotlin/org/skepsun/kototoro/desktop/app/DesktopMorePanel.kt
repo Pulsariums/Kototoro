@@ -184,11 +184,11 @@ private fun DesktopMoreSectionList(selected: DesktopMoreSection, enabled: Boolea
     val isIosStyle = LocalDesktopInterfaceStyle.current == DesktopInterfaceStyle.IOS
     // The right pane opens on a 14 sp/20 dp line inset 8 dp (SettingsSectionHeader at 8 + its leading), so its first
     // baseline sits at 22.8 dp. This list's 16 sp/24 dp line starts after the row's 12 dp padding, giving a baseline at
-    // top + 12 + 17.5 dp: matching 22.8 dp needs a −6.7 dp inset, i.e. it cannot be reached with a positive padding.
-    // 6 dp is the smallest top inset already used here (the breadcrumb's own) and is used by the level below too, so
-    // both left levels start on one line.
+    // top + 12 + 17.5 dp: matching 22.8 dp needs a negative inset, so text baselines cannot be aligned with padding.
+    // 16 dp is used here instead so the selection container keeps clear of the window edge; the level below uses the
+    // same value so both left levels start on one line.
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-        .padding(start = 24.dp, end = 24.dp, top = 6.dp),
+        .padding(start = 24.dp, end = 24.dp, top = 16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         DesktopMoreSection.entries.forEach { candidate ->
             val isSelected = candidate == selected
@@ -232,7 +232,7 @@ private fun DesktopMoreEntryList(
     // 14 sp/20 dp text lands at 6 + 12 + 14.8 = 32.8 dp, while the breadcrumb's first baseline is 20.8 dp: a negative
     // inset would be needed to meet it exactly, so the two columns share the 6 dp inset instead.
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-        .padding(start = 24.dp, end = 24.dp, top = 6.dp),
+        .padding(start = 24.dp, end = 24.dp, top = 16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(tokens.sectionCornerRadius))

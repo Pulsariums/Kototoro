@@ -507,16 +507,12 @@ private fun ManagedSources(
     // Android's package grouping: an installed package that ships several sources is one collapsible header. The
     // package a source belongs to comes from the installed package list, which declares the sources it provides.
     val packagesBySource = remember(state.installedEntries) { sourcePackagesByName(state.installedEntries) }
-    val groupPackageIds = remember(entries, packagesBySource) {
-        entries.mapNotNull { packagesBySource[it.source.name]?.id }
-            .groupingBy { it }.eachCount().filterValues { it > 1 }.keys
-    }
     // Groups start open, like the list did before grouping; only the groups the user folds are remembered. A filter
-    // never changes this state — it only removes groups whose sources no longer match.
-    var collapsedPackages by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(emptyList<String>()) }
-    val collapsedPackageIds = remember(groupPackageIds, collapsedPackages) {
-        groupPackageIds intersect collapsedPackages.toSet()
-    }
+    // never changes this state — it only removes groups whose sources no longer match. The header's arrow and the rows
+    // below it are read from this one set, so a click can never fold the model while the header still draws the arrow of
+    // the previous state.
+    var collapsedPackages by remember { mutableStateOf(emptySet<String>()) }
+    val collapsedPackageIds = collapsedPackages
     fun togglePackageCollapsed(packageId: String) {
         collapsedPackages = if (packageId in collapsedPackages) {
             collapsedPackages - packageId
@@ -642,17 +638,15 @@ private fun ManagedSources(
                 ) { Text(desktopText("common.cancel")) }
             }
         }
-        SettingsGroup(Modifier.weight(1f).fillMaxWidth()) {
+        // Composed on demand like the installed list above: a lazy viewport nested in this page left the rows under a
+        // package header out of the layout, so the header drew an open arrow over an empty group.
+        SettingsGroup(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+            .testTag("source-enable-list")) {
             if (entries.isEmpty()) {
                 SettingsInfoRow(if (state.sources.isEmpty()) desktopText("extensions.sourcesEmpty")
                     else desktopText("sourceList.empty"), null)
             } else {
-            LazyColumn(Modifier.fillMaxWidth().weight(1f)
-                .testTag("source-enable-list"),
-                verticalArrangement = Arrangement.spacedBy(
-                    org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyleTokens.current.settingsItemGap,
-                )) {
-                itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
+                rows.forEachIndexed { index, row ->
                     if (index > 0) SettingsRowDivider()
                     when (row) {
                         is DesktopSourceListRow.PackageHeader -> {
@@ -668,7 +662,9 @@ private fun ManagedSources(
                                 modifier = Modifier
                                     .toggleable(
                                         value = if (selecting) allMembersSelected else !row.collapsed,
-                                        enabled = enabled,
+                                        // Folding a group only changes this screen's view, so a running action never
+                                        // leaves its header dead; the group checkbox still follows the action gate.
+                                        enabled = if (selecting) enabled else true,
                                         role = if (selecting) Role.Checkbox else Role.Button,
                                     ) {
                                         if (selecting) {
@@ -688,7 +684,6 @@ private fun ManagedSources(
                                 }
                                 IconButton(
                                     onClick = { togglePackageCollapsed(row.packageInfo.id) },
-                                    enabled = enabled,
                                     modifier = Modifier.testTag("source-package-toggle:${row.packageInfo.id}"),
                                 ) {
                                     Icon(
@@ -753,7 +748,6 @@ private fun ManagedSources(
                         }
                     }
                 }
-            }
             }
         }
     }

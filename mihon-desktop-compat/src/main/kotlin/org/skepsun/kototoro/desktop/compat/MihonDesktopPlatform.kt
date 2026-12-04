@@ -14,6 +14,7 @@ import xyz.nulldev.androidcompat.config.SystemConfigModule
 import xyz.nulldev.ts.config.GlobalConfigManager
 import org.skepsun.kototoro.core.source.SourcePreferenceStore
 import org.skepsun.kototoro.source.host.FileSourcePreferenceStore
+import org.skepsun.kototoro.source.host.HostDomainRewrites
 import org.skepsun.kototoro.source.host.MihonPreferenceBridge
 import org.skepsun.kototoro.source.host.SourceHostPreferenceUiPlatform
 import uy.kohesive.injekt.Injekt
@@ -125,6 +126,10 @@ class MihonDesktopPlatform(
             restoreDesktopCookies(helper.cookieStore, savedCookies)
             // Force owned client creation so shutdown can close known dispatcher/cache resources.
             client = helper.client
+            // Source address overrides reach the requests themselves, including absolute URLs an extension builds and
+            // library entries saved under the old host. Installed before the proxy/challenge clients derive from it, so
+            // they keep the rewriting interceptor at the head of the chain.
+            client = installDesktopDomainRewrite(helper)
             if (proxySelector != null || proxyAuthenticator != null) {
                 client = installDesktopProxyClient(helper, proxySelector, proxyAuthenticator)
             }
@@ -166,6 +171,9 @@ class MihonDesktopPlatform(
     override fun close() {
         if (closed) return
         closed = true
+        // The interceptor goes away with the client; a later platform must install it again before `HostDomain`
+        // treats a non-rewritable `baseUrl` as overridable.
+        HostDomainRewrites.installed = false
         var failure: Throwable? = null
         fun release(action: () -> Unit) {
             try { action() } catch (error: Throwable) {

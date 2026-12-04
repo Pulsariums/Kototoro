@@ -45,6 +45,8 @@ import org.skepsun.kototoro.reader.core.IntSize
 import org.skepsun.kototoro.reader.core.ReaderModeDetection
 import java.nio.file.Files
 import java.nio.file.Path
+import org.skepsun.kototoro.desktop.runtime.DesktopInstallPhase
+import org.skepsun.kototoro.desktop.runtime.DesktopInstallProgress
 import org.skepsun.kototoro.desktop.runtime.DesktopNovelHtml
 import org.skepsun.kototoro.desktop.runtime.NovelBlock
 import org.skepsun.kototoro.desktop.runtime.bookmarkText
@@ -233,6 +235,24 @@ data class DesktopIncognitoPrompt(
     val dontAskAgain: Boolean = false,
 )
 
+/**
+ * One package install in flight, keyed by the catalogue package name (a picked file uses its file name). Android keeps
+ * the same set in `ExtensionInstallService._installing`; here it also feeds the row's stage line and cancel button.
+ */
+data class DesktopExtensionInstall(
+    val id: String,
+    val label: String,
+    val phase: DesktopInstallPhase = DesktopInstallPhase.DOWNLOADING,
+    val bytesRead: Long = 0,
+    /** The declared download size; -1 when the server sends none or the body is gzip-compressed. */
+    val contentLength: Long = -1,
+    /** Android's converter has no cancellation points, so the row hides its button while it runs. */
+    val cancellable: Boolean = true,
+) {
+    /** Null when no total is known, which the row draws as an indeterminate bar. */
+    val fraction: Float? get() = if (contentLength > 0) (bytesRead.toFloat() / contentLength).coerceIn(0f, 1f) else null
+}
+
 data class DesktopAppState(
     val screen: DesktopScreen = DesktopScreen.EXPLORE,
     val appearance: DesktopAppearance = DesktopAppearance.SYSTEM,
@@ -265,6 +285,11 @@ data class DesktopAppState(
     val extensionInstallPolicies: Map<String, ExtensionInstallPolicy> = emptyMap(),
     /** Android's `ConfirmPackageInstall`: the row waiting for "install and enable" / "install only". */
     val installPrompt: DesktopInstallRequest? = null,
+    /**
+     * Installs running right now, one entry per package. They are deliberately kept out of `busy`: an install must
+     * never disable the window's buttons or queue navigation behind the gate.
+     */
+    val extensionInstalls: Map<String, DesktopExtensionInstall> = emptyMap(),
     val repositories: List<DesktopRepository> = emptyList(),
     /**
      * The repository the available list is filtered to (Android's repository chip on the packages tab); null lists
@@ -461,6 +486,13 @@ class DesktopController(
     private val job = SupervisorJob()
     private val scope = CoroutineScope(job + Dispatchers.IO)
     private val gate = Mutex()
+    /**
+     * Installs do not take [gate]: a package download must not queue the window's navigation behind it. Their registry
+     * and preference writes still run one at a time behind [installLock], and [installState] guards the job map.
+     */
+    private val installLock = Mutex()
+    private val installState = Any()
+    private val installs = mutableMapOf<String, Job>()
     private val actionState = Any()
     private var pendingActions = 0
     private val readerPreferences = session.storage.preferences.open("desktop_reader")
@@ -905,25 +937,46 @@ class DesktopController(
             error = check.failures.takeIf { failures -> failures.isNotEmpty() }?.joinToString("；", desktopText("extensions.repositoryReadFailed"))) }
     }
 
-    /** Installs the given updates one by one; one failing update does not stop the others. */
-    fun applyUpdates(updates: List<DesktopExtensionUpdate> = state.value.extensionUpdates) = action {
-        val failures = mutableListOf<String>()
-        var done = 0
-        for (update in updates) {
-            try { session.applyUpdate(update); done++ }
-            catch (error: kotlinx.coroutines.CancellationException) { throw error }
-            catch (error: Exception) { failures += "${update.extension.name}：${error.message ?: error.javaClass.simpleName}" }
+    /**
+     * Installs the given updates one by one; one failing update does not stop the others. Each package carries its own
+     * row progress and cancel button, and the run sits outside [action] so the window stays usable while it works.
+     */
+    fun applyUpdates(updates: List<DesktopExtensionUpdate> = state.value.extensionUpdates): Job {
+        if (updates.isEmpty()) return Job()
+        val operation = scope.launch(start = CoroutineStart.LAZY) {
+            var done = 0
+            val failures = mutableListOf<String>()
+            for (update in updates) {
+                // A package already installing is left alone rather than started twice (Android's `_installing`).
+                if (mutableState.value.extensionInstalls.containsKey(update.extension.packageName)) {
+                    failures += update.extension.name
+                    continue
+                }
+                // startInstall refuses a second package while one runs, so the loop awaits each row it starts.
+                val job = startInstall(update.extension.packageName, update.extension.name,
+                    desktopText("extensions.installed"), DesktopScreen.EXTENSIONS) { progress ->
+                    session.applyUpdate(update, progress)
+                }
+                job.join()
+                if (mutableState.value.installedExtensions[update.extension.packageName]
+                        ?.let { it >= update.extension.versionCode } == true) done++ else failures += update.extension.name
+            }
+            runCatching { session.cleanupArtifacts() }
+            val descriptors = sourceDescriptors()
+            val installed = installedVersions()
+            mutableState.update { previous ->
+                previous.copy(sources = descriptors, installedExtensions = installed,
+                    installedEntries = session.installedEntries(),
+                    extensionUpdates = previous.extensionUpdates.filter { update ->
+                        installed[update.extension.packageName]?.let { it < update.extension.versionCode } == true },
+                    selectedSource = previous.selectedSource?.let { selected ->
+                        descriptors.firstOrNull { it.source.name == selected.source.name }
+                    },
+                    message = desktopText("extensions.updated", done),
+                    error = failures.takeIf { it.isNotEmpty() }?.joinToString("\n", desktopText("extensions.updateFailed"))) }
         }
-        runCatching { session.cleanupArtifacts() }
-        val updated = updates.filter { update -> session.registry.installed().any {
-            it.metadata.packageName == update.extension.packageName && it.metadata.versionCode >= update.extension.versionCode } }
-        val descriptors = sourceDescriptors()
-        mutableState.update { previous -> previous.copy(sources = descriptors, installedExtensions = installedVersions(),
-            installedEntries = session.installedEntries(),
-            extensionUpdates = previous.extensionUpdates.filterNot { it in updated },
-            selectedSource = previous.selectedSource?.let { selected -> descriptors.firstOrNull { it.source.name == selected.source.name } },
-            message = desktopText("extensions.updated", done),
-            error = failures.takeIf { it.isNotEmpty() }?.joinToString("\n", desktopText("extensions.updateFailed"))) }
+        operation.start()
+        return operation
     }
 
     fun uninstall(entry: DesktopInstalledEntry) = action {
@@ -1053,22 +1106,29 @@ class DesktopController(
      * user chose this file, so `ASK_EVERY_TIME` means "install it and show its sources", the question belongs to the
      * catalogue row, which is where a repository names dozens of sources at once.
      */
-    fun importJar(path: Path, destination: DesktopScreen = DesktopScreen.EXPLORE) = action {
+    fun importJar(path: Path, destination: DesktopScreen = DesktopScreen.EXPLORE): Job {
         val kind = path.installKind()
         val policy = state.value.extensionInstallPolicies.policyFor(kind)
-        val extension = session.importJar(path, policy != ExtensionInstallPolicy.INSTALL_ONLY)
-        publishInstallation(extension.label, desktopText("extensions.imported"), destination)
+        val name = path.fileName?.toString().orEmpty().ifBlank { path.toString() }
+        return startInstall(name, name, desktopText("extensions.imported"), destination) { progress ->
+            session.importJar(path, policy != ExtensionInstallPolicy.INSTALL_ONLY, progress)
+        }
     }
 
     /**
      * Android's `installPackage` for a catalogue row: the stored policy answers for the user, and `ASK_EVERY_TIME`
      * puts the same question Android's `UnifiedInstallChoiceDialog` does — unless this is an update, which Android
      * installs without asking and whose sources keep the switches they already have.
+     *
+     * The install itself runs on the controller's own scope, not through [action]: it never sets `busy`, so the page,
+     * the navigation rail and the other tabs stay usable while the package downloads.
      */
     fun installExtension(extension: ExtensionStoreIndex.Extension,
-        from: DesktopRepositoryCatalog? = state.value.extensionCatalog) = action {
-        val catalog = requireNotNull(from ?: state.value.extensionCatalogs.firstOrNull { extension in it.extensions }) {
-            desktopText("extensions.readRepositoryFirst")
+        from: DesktopRepositoryCatalog? = state.value.extensionCatalog): Job {
+        val catalog = from ?: state.value.extensionCatalogs.firstOrNull { extension in it.extensions }
+        if (catalog == null) {
+            mutableState.update { it.copy(error = desktopText("extensions.readRepositoryFirst")) }
+            return Job()
         }
         val kind = installKind(catalog, extension)
         val request = DesktopInstallRequest.FromRepository(catalog, extension, kind, extension.sources.size)
@@ -1076,9 +1136,9 @@ class DesktopController(
         val answer = state.value.extensionInstallPolicies.policyFor(kind)
         if (!updating && answer == ExtensionInstallPolicy.ASK_EVERY_TIME) {
             mutableState.update { it.copy(installPrompt = request) }
-            return@action
+            return Job()
         }
-        install(request, if (updating) null else answer == ExtensionInstallPolicy.INSTALL_AND_ENABLE)
+        return startInstall(request, if (updating) null else answer == ExtensionInstallPolicy.INSTALL_AND_ENABLE)
     }
 
     /** The answer to the install question; "remember" stores it for the kind, like Android's dialog checkbox does. */
@@ -1091,7 +1151,7 @@ class DesktopController(
         }
         if (remember) setExtensionInstallPolicy(request.kind.typeName, policy)
         mutableState.update { it.copy(installPrompt = null) }
-        action { install(request, enableSources) }
+        startInstall(request, enableSources)
     }
 
     fun dismissInstallPrompt() = mutableState.update { it.copy(installPrompt = null) }
@@ -1109,16 +1169,90 @@ class DesktopController(
         mutableState.update { it.copy(extensionInstallPolicies = session.extensionInstallPolicies()) }
     }
 
-    private suspend fun install(request: DesktopInstallRequest, enableSources: Boolean?) = when (request) {
-        is DesktopInstallRequest.FromRepository -> publishInstallation(
-            session.installExtension(request.catalog, request.extension, enableSources).label,
-            desktopText("extensions.installed"),
-        )
-        is DesktopInstallRequest.FromFile -> publishInstallation(
-            session.importJar(request.path, enableSources).label,
-            desktopText("extensions.imported"),
-            DesktopScreen.EXPLORE,
-        )
+    private fun startInstall(request: DesktopInstallRequest, enableSources: Boolean?): Job = when (request) {
+        is DesktopInstallRequest.FromRepository -> startInstall(
+            request.extension.packageName, request.extension.name,
+            desktopText("extensions.installed"), DesktopScreen.EXTENSIONS,
+        ) { progress -> session.installExtension(request.catalog, request.extension, enableSources, progress) }
+        is DesktopInstallRequest.FromFile -> startInstall(
+            request.path.toString(), request.name, desktopText("extensions.imported"), DesktopScreen.EXPLORE,
+        ) { progress -> session.importJar(request.path, enableSources, progress) }
+    }
+
+    /**
+     * Runs one package install on the controller's scope, outside [gate] and outside `busy`. Only one package installs
+     * at a time (Android's `_installing` set): a second request is refused with a note instead of being queued behind
+     * a long download, so a double click never downloads and converts the same package twice.
+     */
+    private fun startInstall(
+        id: String,
+        label: String,
+        message: String,
+        destination: DesktopScreen,
+        install: suspend (DesktopInstallProgress?) -> InstalledExtension,
+    ): Job {
+        synchronized(installState) {
+            // Android refuses a second request for the same package; the registry's own write path is serial either
+            // way, so a second package is refused too instead of sitting in a queue that shows no progress.
+            if (installs.isNotEmpty()) {
+                mutableState.update { it.copy(error = desktopText("extensions.installBusy")) }
+                return Job()
+            }
+            mutableState.update {
+                it.copy(extensionInstalls = it.extensionInstalls + (id to DesktopExtensionInstall(id, label)))
+            }
+        }
+        // LAZY, so the job is in the map before it can finish and remove itself again.
+        val operation = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                // The action path stops the reading pipelines and flushes them before the source list changes; an
+                // install that replaced a registry under a live reader would break it, so it does the same.
+                continuous.cancelAndJoin()
+                novelOperations.cancelAndJoin()
+                videoOperations.cancelAndJoin()
+                val wasReading = mutableState.value.screen.isReading
+                try {
+                    // Registry and preference writes stay serialized; the download itself is the slow part and is
+                    // outside every mutex, so navigation never waits for it.
+                    val extension = installLock.withLock {
+                        install { phase, read, total -> reportInstallPhase(id, label, phase, read, total) }
+                    }
+                    publishInstallation(extension.label, message, destination)
+                } finally {
+                    withContext(NonCancellable) { runCatching { settleReadingSession(wasReading) } }
+                }
+            } catch (timeout: TimeoutCancellationException) {
+                // Reported instead of silently rethrown; 30 s only covers the network read now (DesktopRepositoryHttp).
+                mutableState.update { it.copy(error = desktopText("extensions.installTimedOut", label)) }
+            } catch (error: CancellationException) {
+                mutableState.update { it.copy(message = desktopText("extensions.installCancelled", label)) }
+            } catch (error: LinkageError) {
+                mutableState.update { it.copy(error = desktopText("error.sourceApiIncompatible", error.message ?: error.javaClass.simpleName)) }
+            } catch (error: Exception) {
+                val diagnostic = if (error is SourceRemoteException && error.error.code == SourceErrorCode.RUNTIME_FAILURE) {
+                    session.sourceDiagnostics.message(error.requestId)
+                } else null
+                mutableState.update { it.copy(error = diagnostic ?: error.message ?: error.javaClass.simpleName) }
+            } finally {
+                synchronized(installState) { installs.remove(id) }
+                mutableState.update { it.copy(extensionInstalls = it.extensionInstalls - id) }
+            }
+        }
+        synchronized(installState) { installs[id] = operation }
+        operation.start()
+        return operation
+    }
+
+    /** Cancels one running install; the job's own cleanup deletes the half-written download. */
+    fun cancelExtensionInstall(id: String) {
+        synchronized(installState) { installs[id] }?.cancel()
+    }
+
+    private fun reportInstallPhase(id: String, label: String, phase: DesktopInstallPhase, read: Long, total: Long) {
+        val next = DesktopExtensionInstall(id, label, phase, read, total,
+            cancellable = phase != DesktopInstallPhase.CONVERTING)
+        if (mutableState.value.extensionInstalls[id] == next) return
+        mutableState.update { it.copy(extensionInstalls = it.extensionInstalls + (id to next)) }
     }
 
     fun showExtensions() = navigate {

@@ -1818,6 +1818,17 @@
     <string name="help_and_feedback">帮助与反馈</string>
     <string name="about_group_support">支持</string>
     <string name="reader_slider">显示滑动进度条</string>
+    <string name="reader_progress_position">侧边条位置</string>
+    <string name="reader_progress_left">左侧</string>
+    <string name="reader_progress_right">右侧</string>
+    <string name="reader_side_progress_modes">使用侧边条的阅读模式</string>
+    <string name="reader_side_progress_modes_summary">未选中的模式使用底部进度条。</string>
+    <string name="reader_side_progress_height">侧边条高度</string>
+    <string name="reader_progress_mode_paged">分页</string>
+    <string name="reader_progress_mode_reversed">反向分页</string>
+    <string name="reader_progress_mode_vertical">纵向分页</string>
+    <string name="reader_reverse_double_tap_drag">反转双击拖拽缩放方向</string>
+    <string name="reader_reverse_double_tap_drag_summary">向上拖动放大，向下拖动缩小。</string>
     <string name="reader_super_resolution">AI 超分辨率</string>
     <string name="reader_super_resolution_anime4k_mode">Anime4K 模式</string>
     <string name="reader_super_resolution_cache">超分辨率图像缓存</string>
@@ -2400,10 +2411,10 @@
     <string name="statistics_pending_short">统计待接入</string>
     <string name="stats_cleared">统计记录已清除</string>
     <string name="status">状态</string>
-    <string name="status_completed">已完结</string>
-    <string name="status_dropped">已腰斩</string>
-    <string name="status_on_hold">休刊中</string>
-    <string name="status_planned">想读</string>
+    <string name="status_completed">已追完</string>
+    <string name="status_dropped">弃追</string>
+    <string name="status_on_hold">搁置</string>
+    <string name="status_planned">想追</string>
     <string name="status_re_reading">重温</string>
     <string name="status_reading">在追</string>
     <string name="storage_and_network">存储与网络</string>
@@ -3062,7 +3073,7 @@
     <string name="reading_status_re_reading">重温</string>
     <string name="reading_status_completed">已追完</string>
     <string name="reading_status_on_hold">搁置</string>
-    <string name="reading_status_dropped">弃读</string>
+    <string name="reading_status_dropped">弃追</string>
     <!-- 外观页重构：导航与玻璃质感调节 -->
     <string name="pref_nav_labels_always_visible">始终显示导航标签</string>
     <string name="pref_nav_labels_always_visible_summary">为每个导航项显示标签，而不只显示当前项</string>

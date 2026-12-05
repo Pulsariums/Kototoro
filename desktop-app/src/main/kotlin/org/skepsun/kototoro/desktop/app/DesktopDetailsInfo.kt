@@ -27,7 +27,6 @@ import org.skepsun.kototoro.core.ui.compose.DetailsTagChip
 import org.skepsun.kototoro.core.ui.compose.DetailsTagChips
 import org.skepsun.kototoro.core.ui.compose.DetailsMetadataEntry
 import org.skepsun.kototoro.core.ui.compose.DetailsMetadataGrid
-import androidx.compose.ui.res.painterResource
 import org.skepsun.kototoro.desktop.runtime.DesktopReadingTime
 import org.skepsun.kototoro.desktop.runtime.DesktopSourceSettings
 import java.awt.Toolkit
@@ -142,7 +141,7 @@ internal fun DesktopDetailsInfo(
 
 @Composable
 private fun fact(label: String, value: String, icon: String, tag: String) = DetailsMetadataEntry(
-    label, value, painterResource(icon),
+    label, value, rememberDesktopPainter(icon),
     modifier = Modifier.testTag(tag).semantics(mergeDescendants = true) {},
 )
 

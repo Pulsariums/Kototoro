@@ -279,7 +279,7 @@ private fun DesktopMoreRow(
         if (icon != null) {
             SettingsLeadingIcon(
                 imageVector = SettingsMaterialIcons.Settings,
-                icon = painterResource(icon),
+                icon = rememberDesktopPainter(icon),
                 tone = SettingsIconTone.SECONDARY,
             )
         } else {
@@ -460,7 +460,7 @@ private fun DesktopMoreEntryGroup(entries: List<DesktopMoreEntry>, enabled: Bool
         entries.forEachIndexed { index, entry ->
             if (index > 0) SettingsRowDivider()
             SettingsValueRow(entry.title, entry.summary, null, enabled, { onOpen(entry) },
-                testTag = entry.testTag, leadingIcon = entry.icon?.let { painterResource(it) })
+                testTag = entry.testTag, leadingIcon = entry.icon?.let { rememberDesktopPainter(it) })
         }
     }
 }

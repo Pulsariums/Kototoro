@@ -9,6 +9,7 @@ import org.skepsun.kototoro.core.ui.extensions.ExtensionManagementTabs
 import kotlinx.coroutines.launch
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -384,7 +385,8 @@ private fun InstalledExtensions(
     onOpenSource: ((String) -> Unit)? = null,
 ) {
     var confirm by remember { mutableStateOf<DesktopInstalledEntry?>(null) }
-    // The package row carries package-level facts only; the sources a package declares are the Sources tab's list.
+    // Android's UnifiedPackageList keeps its expanded packages in the screen's own state; the same here, keyed by id.
+    var expanded by remember { mutableStateOf(emptySet<String>()) }
     var query by remember { mutableStateOf("") }
     val entries = state.installedEntries.filter {
         query.isBlank() || it.label.contains(query, true) || it.id.contains(query, true) ||
@@ -457,6 +459,7 @@ private fun InstalledExtensions(
                     if (index > 0) SettingsRowDivider()
                     val update = updates[entry.id]
                     val install = state.extensionInstalls[entry.id]
+                    val hidden = expanded - entry.id
                     SettingsActionRow(
                         title = entry.label,
                         summary = install?.let(::installSummary) ?: (desktopText(
@@ -471,6 +474,20 @@ private fun InstalledExtensions(
                             )),
                         verticalPadding = 6.dp,
                     ) {
+                        // Android expands the package header itself; the row here also owns update/uninstall buttons,
+                        // so its sources hang off a button with the count they would reveal.
+                        if (entry.sourceNames.isNotEmpty()) {
+                            TextButton(
+                                onClick = { expanded = if (entry.id in expanded) hidden else expanded + entry.id },
+                                enabled = enabled,
+                                modifier = Modifier.testTag("extension-sources:${entry.id}"),
+                            ) {
+                                Text(
+                                    if (entry.id in expanded) desktopText("extensions.hideSources", entry.sources)
+                                    else desktopText("extensions.showSources", entry.sources),
+                                )
+                            }
+                        }
                         if (install != null) {
                             // The update started here too; its stage is already in the row's summary.
                             if (install.cancellable) {

@@ -116,17 +116,20 @@ internal object DesktopRepositoriesProbe {
                     }
                     check(controller.state.value.sources.any { it.sourceId == 9007199254740993L })
                     onNodeWithTag("extension-install:${metadata.packageName}").assertTextContains("已安装")
-                    // §181: the packages tab carries package-level rows only; the sources a package declares are the
-                    // sources tab's list, where the label opens that source's own settings and the switch only
-                    // enables or disables it.
+                    // The packages tab keeps the per-package "Sources · N" toggle: the label opens that source's own
+                    // settings, the switch only enables or disables it.
                     val installedName = installedSourceName()
                     onNodeWithTag("extensions-installed-tab").performClick(); idle()
                     onNodeWithTag("installed-list").performScrollToNode(
-                        hasTestTag("extension-uninstall:${metadata.packageName}"))
+                        hasTestTag("extension-sources:${metadata.packageName}"))
                     check(controller.state.value.installedEntries.single().sourceNames == listOf(installedName)) {
                         controller.state.value.installedEntries.single().sourceNames.toString()
                     }
-                    onNodeWithTag("extension-sources:${metadata.packageName}").assertDoesNotExist()
+                    onNodeWithTag("extension-sources:${metadata.packageName}").assertExists()
+                    onNodeWithTag("extension-sources:${metadata.packageName}").performClick(); idle()
+                    onNodeWithTag("installed-list").performScrollToNode(hasTestTag("extension-source:$installedName"))
+                    onNodeWithTag("extension-source:$installedName").assertExists()
+                    onNodeWithTag("extension-sources:${metadata.packageName}").performClick(); idle()
                     onNodeWithTag("extensions-tab:0").performClick(); idle()
                     onNodeWithTag("source-enable-list").performScrollToNode(hasTestTag("source-enabled:$installedName"))
                     onNodeWithTag("source-enabled:$installedName").assertExists()

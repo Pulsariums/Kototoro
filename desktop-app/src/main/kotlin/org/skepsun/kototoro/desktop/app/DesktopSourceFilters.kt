@@ -117,11 +117,11 @@ data class DesktopSourceFilter(
 @Composable
 internal fun DesktopSourceFilterControls(filter: DesktopSourceFilter, sources: List<SourceListing>,
     onChange: (DesktopSourceFilter) -> Unit, enabled: Boolean, tagPrefix: String,
-    modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}) {
+    actions: @Composable RowScope.() -> Unit = {}) {
     val enabledTags = remember(sources) { DesktopSourceFilter.enabledTags(sources) }
     val enabledTabs = remember(sources) { DesktopSourceFilter.enabledTabs(sources) }
     val controlHeight = org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyleTokens.current.topBarButtonSize
-    DesktopControlSurface(modifier.height(controlHeight), RoundedCornerShape(percent = 50)) {
+    DesktopControlSurface(Modifier.height(controlHeight), RoundedCornerShape(percent = 50)) {
         Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             var typeMenu by remember { mutableStateOf(false) }
             Box {

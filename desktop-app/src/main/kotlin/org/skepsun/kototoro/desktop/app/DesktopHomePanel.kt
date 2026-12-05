@@ -109,20 +109,14 @@ internal fun DesktopHomePanel(controller: DesktopController, state: DesktopAppSt
         backdropColor = Canvas, scrimColor = Canvas,
         topBarWidth = Modifier.desktopRailBleed().fillMaxWidth(),
         topBar = {
-            Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = inset + 8.dp, bottom = 8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = inset + 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TopBarTitleBlock(desktopText("nav.home"))
-                // Android's source-results bar, turned on its side: search and filter capsules stack at the window's
-                // top right, as the results page's action strip does. Both share the widest capsule's natural width,
-                // so no size is written here; the scaffold measures the taller bar and the page below follows it.
-                Column(Modifier.align(Alignment.TopEnd).width(IntrinsicSize.Max),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DesktopTopBarButton({ controller.showSearch() }, enabled = enabled,
-                        modifier = Modifier.fillMaxWidth().testTag("home-search")) {
-                        Text(desktopText("globalSearch.open"))
-                    }
-                    DesktopSourceFilterControls(filter, state.sources, controller::homeFilter, enabled, "home",
-                        modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.weight(1f))
+                DesktopTopBarButton({ controller.showSearch() }, enabled = enabled, modifier = Modifier.testTag("home-search")) {
+                    Text(desktopText("globalSearch.open"))
                 }
+                DesktopSourceFilterControls(filter, state.sources, controller::homeFilter, enabled, "home")
             }
         },
     ) { inner ->

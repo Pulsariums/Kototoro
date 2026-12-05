@@ -426,7 +426,7 @@ private fun LibraryDisplayOptions(display: DesktopLibraryDisplay, enabled: Boole
                     currentListMode = display.listMode,
                     onListModeSelected = { if (enabled) onChange(display.copy(listMode = it)) },
                     label = { labels.getOrNull(it.ordinal) ?: it.name },
-                    icon = { mode -> painterResource(when (mode) {
+                    icon = { mode -> rememberDesktopPainter(when (mode) {
                         org.skepsun.kototoro.core.prefs.ListMode.LIST -> "icons/ic_list.svg"
                         org.skepsun.kototoro.core.prefs.ListMode.DETAILED_LIST -> "icons/ic_list_detailed.svg"
                         org.skepsun.kototoro.core.prefs.ListMode.COMPACT_GRID -> "icons/ic_grid_compact.svg"
@@ -477,7 +477,7 @@ private fun facetLabel(title: String, chosen: List<String>): String = when (chos
 
 @Composable
 private fun FacetIcon(path: String) {
-    Icon(painterResource(path), contentDescription = null, modifier = Modifier.size(18.dp))
+    Icon(rememberDesktopPainter(path), contentDescription = null, modifier = Modifier.size(18.dp))
 }
 
 @Composable

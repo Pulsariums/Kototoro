@@ -180,7 +180,7 @@ private fun HomeHero(controller: DesktopController, entries: List<HomeHeroEntry<
                 text = { textModifier ->
                     HomeHeroText(
                         kindLabel = entry.kind.label(),
-                        kindIcon = painterResource(entry.kind.icon()),
+                        kindIcon = rememberDesktopPainter(entry.kind.icon()),
                         title = content.title,
                         sourceTitle = controller.state.value.sources.firstOrNull { it.source.name == content.source.name }
                             ?.displayName ?: content.source.name,
@@ -279,7 +279,7 @@ private const val UPDATES_ROWS_PER_PAGE = 2
 
 @Composable
 private fun QuickAccess(controller: DesktopController, enabled: Boolean, expanded: Boolean) {
-    val icon: @Composable (String) -> androidx.compose.ui.graphics.painter.Painter = { painterResource("icons/$it.svg") }
+    val icon: @Composable (String) -> androidx.compose.ui.graphics.painter.Painter = { rememberDesktopPainter("icons/$it.svg") }
     val actions = listOf(
         HomeQuickAction(desktopText("home.quick.favourites"), icon("ic_heart"), { controller.library() }, enabled),
         HomeQuickAction(desktopText("home.quick.history"), icon("ic_history"), { controller.library(true) }, enabled),

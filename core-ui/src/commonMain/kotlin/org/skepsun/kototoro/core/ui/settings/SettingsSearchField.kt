@@ -9,7 +9,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -29,7 +28,6 @@ fun SettingsSearchField(
     autofocus: Boolean = false,
     inputModifier: Modifier = Modifier,
     height: Dp = 40.dp,
-    textStyle: TextStyle = MaterialTheme.typography.bodyMedium,
     surface: @Composable (Modifier, @Composable () -> Unit) -> Unit = { bounds, content ->
         Surface(bounds, shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .72f),
@@ -64,14 +62,14 @@ fun SettingsSearchField(
             },
             enabled = enabled,
             singleLine = true,
-            textStyle = textStyle.copy(color = MaterialTheme.colorScheme.onSurface),
+            textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
             modifier = inputModifier.fillMaxSize().focusRequester(focusRequester).tvTextInputFocusEscape(),
             decorationBox = { inner ->
                 Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(ReaderPanelIcons.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Box(Modifier.weight(1f)) {
-                        if (value.text.isEmpty()) Text(placeholder, style = textStyle,
+                        if (value.text.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                             overflow = TextOverflow.Ellipsis)
                         inner()

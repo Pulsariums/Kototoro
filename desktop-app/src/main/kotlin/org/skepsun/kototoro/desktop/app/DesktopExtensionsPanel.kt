@@ -31,7 +31,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,7 +50,6 @@ import org.skepsun.kototoro.desktop.runtime.DesktopInstallPhase
 import org.skepsun.kototoro.desktop.runtime.DesktopRepositoryCatalog
 import org.skepsun.kototoro.extensions.repo.ExtensionStoreIndex
 import org.skepsun.kototoro.core.ui.settings.SettingsActionRow
-import org.skepsun.kototoro.core.ui.settings.LocalSettingsRowSummaryStyle
 import org.skepsun.kototoro.core.ui.settings.SettingsGroup
 import org.skepsun.kototoro.core.ui.settings.SettingsInfoRow
 import org.skepsun.kototoro.core.ui.settings.SettingsRowDivider
@@ -146,47 +144,45 @@ internal fun DesktopExtensionsPanel(
                 Text(desktopText("extensions.add"))
             }
         }
-        CompositionLocalProvider(LocalSettingsRowSummaryStyle provides MaterialTheme.typography.bodyLarge) {
-            when (tab) {
-                0 -> ManagedSources(controller, state, enabled, collapsedSourcePackages, { packageId ->
-                    collapsedSourcePackages = if (packageId in collapsedSourcePackages) collapsedSourcePackages - packageId
-                    else collapsedSourcePackages + packageId
-                }, onOpenSource)
-                1 -> DesktopExtensionRepositories(controller, state, importedRepositories, enabled, { adding = true })
-                2 -> Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        ExtensionsFilterPill(
-                            selected = !available,
-                            onClick = { available = false },
-                            label = { Text(desktopText("extensions.installed")) },
-                            modifier = Modifier.testTag("extensions-installed-tab"),
-                        )
-                        ExtensionsFilterPill(
-                            selected = available,
-                            onClick = { available = true },
-                            label = { Text(desktopText("extensions.available")) },
-                            modifier = Modifier.testTag("extensions-available-tab"),
-                        )
-                        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                        TextButton({ controller.checkExtensionUpdates() }, enabled = enabled,
-                            modifier = Modifier.testTag("extension-check-updates")) { Text(desktopText("extensions.checkUpdates")) }
-                        if (state.extensionUpdates.isNotEmpty()) {
-                            Button({ controller.applyUpdates() }, enabled = enabled,
-                                modifier = Modifier.testTag("extension-update-all")) {
-                                Text(desktopText("extensions.updateAll", state.extensionUpdates.size))
-                            }
+        when (tab) {
+            0 -> ManagedSources(controller, state, enabled, collapsedSourcePackages, { packageId ->
+                collapsedSourcePackages = if (packageId in collapsedSourcePackages) collapsedSourcePackages - packageId
+                else collapsedSourcePackages + packageId
+            }, onOpenSource)
+            1 -> DesktopExtensionRepositories(controller, state, importedRepositories, enabled, { adding = true })
+            2 -> Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ExtensionsFilterPill(
+                        selected = !available,
+                        onClick = { available = false },
+                        label = { Text(desktopText("extensions.installed")) },
+                        modifier = Modifier.testTag("extensions-installed-tab"),
+                    )
+                    ExtensionsFilterPill(
+                        selected = available,
+                        onClick = { available = true },
+                        label = { Text(desktopText("extensions.available")) },
+                        modifier = Modifier.testTag("extensions-available-tab"),
+                    )
+                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                    TextButton({ controller.checkExtensionUpdates() }, enabled = enabled,
+                        modifier = Modifier.testTag("extension-check-updates")) { Text(desktopText("extensions.checkUpdates")) }
+                    if (state.extensionUpdates.isNotEmpty()) {
+                        Button({ controller.applyUpdates() }, enabled = enabled,
+                            modifier = Modifier.testTag("extension-update-all")) {
+                            Text(desktopText("extensions.updateAll", state.extensionUpdates.size))
                         }
                     }
-                    if (available) {
-                        ExtensionCatalog(controller, state, query, { query = it }, enabled, { tab = 1 },
-                            Modifier.weight(1f))
-                    } else {
-                        InstalledExtensions(controller, state, enabled, { tab = 1 },
-                            Modifier.weight(1f), onOpenSource)
-                    }
                 }
-                3 -> DesktopSourceGroupsTab(controller, Modifier.weight(1f))
+                if (available) {
+                    ExtensionCatalog(controller, state, query, { query = it }, enabled, { tab = 1 },
+                        Modifier.weight(1f))
+                } else {
+                    InstalledExtensions(controller, state, enabled, { tab = 1 },
+                        Modifier.weight(1f), onOpenSource)
+                }
             }
+            3 -> DesktopSourceGroupsTab(controller, Modifier.weight(1f))
         }
     }
     state.installPrompt?.let { request ->
@@ -260,7 +256,6 @@ private fun ExtensionCatalog(
                 else desktopText("extensions.catalogCount", filter?.repository?.name ?: AndroidStrings["all"],
                     catalogs.sumOf { it.extensions.size }),
                 Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyLarge,
             )
             TextButton({ controller.refreshExtensionCatalog() }, enabled = enabled,
                 modifier = Modifier.testTag("packages-refresh")) { Text(desktopText("common.refresh")) }
@@ -291,8 +286,7 @@ private fun ExtensionCatalog(
             }
         }
         DesktopSearchField(query, onQueryChange, desktopText("extensions.search"),
-            modifier = Modifier.fillMaxWidth(), enabled = catalogs.isNotEmpty(), tag = "extension-search",
-            textStyle = MaterialTheme.typography.bodyLarge)
+            modifier = Modifier.fillMaxWidth(), enabled = catalogs.isNotEmpty(), tag = "extension-search")
         SettingsGroup(Modifier.weight(1f)) {
             val extensions = catalogs.flatMap { catalog -> catalog.extensions.map { catalog to it } }.filter { (_, extension) ->
                 query.isBlank() || extension.name.contains(query, true) ||
@@ -445,13 +439,12 @@ private fun InstalledExtensions(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             SettingsSectionHeader(desktopText("extensions.installedCount", state.installedEntries.size),
-                Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                Modifier.weight(1f))
             TextButton({ controller.refreshExtensionCatalog() }, enabled = enabled,
                 modifier = Modifier.testTag("packages-refresh")) { Text(desktopText("common.refresh")) }
         }
         DesktopSearchField(query, { query = it }, desktopText("extensions.search"),
-            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp), tag = "installed-extension-search",
-            textStyle = MaterialTheme.typography.bodyLarge)
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp), tag = "installed-extension-search")
         SettingsGroup {
             SettingsSwitchRow(
                 title = desktopText("extensions.autoUpdate"),
@@ -623,7 +616,7 @@ internal fun ManagedSourceSwitchRow(
     onRemoveJson: (String) -> Unit = {},
 ) {
     Row(
-        Modifier.fillMaxWidth().then(if (indented) Modifier.padding(start = SourceRowIndent) else Modifier),
+        Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.weight(1f)) {
@@ -634,7 +627,7 @@ internal fun ManagedSourceSwitchRow(
                 enabled = enabled,
                 onCheckedChange = onCheckedChange,
                 onClick = onClick,
-                modifier = Modifier,
+                modifier = if (indented) Modifier.padding(start = SourceRowIndent) else Modifier,
                 testTag = testTag,
                 switchTag = switchTag,
             )
@@ -708,8 +701,7 @@ private fun ManagedSources(
     }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         DesktopSearchField(query, { query = it }, desktopText("sourceList.search"),
-            modifier = Modifier.fillMaxWidth(), tag = "source-list-query",
-            textStyle = MaterialTheme.typography.bodyLarge)
+            modifier = Modifier.fillMaxWidth(), tag = "source-list-query")
         // Filtering and bulk controls share one toolbar; the source list owns the remaining viewport. The flow wraps
         // the trailing bulk actions onto a second line when the details pane is narrow (the inline More pane), so the
         // enable/disable all pair is never clipped at the right edge.
@@ -736,7 +728,7 @@ private fun ManagedSources(
             if (selecting) {
                 Text(AndroidStrings.format("selected_count", selected.size),
                     // The page's secondary tier: a counter sitting among 16sp controls, not a badge of its own.
-                    style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.testTag("source-selection-count"))
             } else {
                 TextButton({ pendingBatch = true },

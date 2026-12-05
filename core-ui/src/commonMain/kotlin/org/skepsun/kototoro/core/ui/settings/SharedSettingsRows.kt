@@ -32,7 +32,6 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -63,15 +62,11 @@ import kotlin.math.roundToInt
 
 /** Section label above a [SettingsGroup]; Android shows the same label for category titles and its default section. */
 @Composable
-fun SettingsSectionHeader(
-    text: String,
-    modifier: Modifier = Modifier,
-    style: TextStyle = MaterialTheme.typography.labelLarge,
-) {
+fun SettingsSectionHeader(text: String, modifier: Modifier = Modifier) {
     if (text.isBlank()) return
     Text(
         text = text,
-        style = style,
+        style = MaterialTheme.typography.labelLarge,
         // Same colour as `SettingsPreferenceGroup`'s title: pages built from the shared rows used
         // to show accent-coloured labels next to grey ones on the same screen.
         color = org.skepsun.kototoro.settings.compose.settingsSectionLabelColor(),
@@ -114,9 +109,6 @@ fun SettingsGroup(modifier: Modifier = Modifier, content: @Composable ColumnScop
 
 /** True inside a Material-style [SettingsGroup], where each row draws its own tile and dividers disappear. */
 private val LocalSettingsRowTiles = staticCompositionLocalOf { false }
-
-/** Alt yazı yüzü. Birincil etiketini bodyLarge'a çıkaran bir sayfa buraya bodyMedium verir; varsayılan değişmez. */
-val LocalSettingsRowSummaryStyle = staticCompositionLocalOf<TextStyle?> { null }
 
 /**
  * A host-supplied row placed in a [SettingsGroup] (a slot the shared page leaves to the platform, such as Android's
@@ -475,7 +467,7 @@ private fun SettingsRowText(
         if (!summary.isNullOrBlank()) {
             Text(
                 text = summary,
-                style = LocalSettingsRowSummaryStyle.current ?: MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = if (summaryTag != null) Modifier.testTag(summaryTag) else Modifier,
             )

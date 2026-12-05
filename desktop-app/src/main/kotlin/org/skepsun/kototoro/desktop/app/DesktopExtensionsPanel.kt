@@ -616,7 +616,7 @@ internal fun ManagedSourceSwitchRow(
     onRemoveJson: (String) -> Unit = {},
 ) {
     Row(
-        Modifier.fillMaxWidth().then(if (indented) Modifier.padding(start = SourceRowIndent) else Modifier),
+        Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.weight(1f)) {
@@ -627,7 +627,7 @@ internal fun ManagedSourceSwitchRow(
                 enabled = enabled,
                 onCheckedChange = onCheckedChange,
                 onClick = onClick,
-                modifier = Modifier,
+                modifier = if (indented) Modifier.padding(start = SourceRowIndent) else Modifier,
                 testTag = testTag,
                 switchTag = switchTag,
             )

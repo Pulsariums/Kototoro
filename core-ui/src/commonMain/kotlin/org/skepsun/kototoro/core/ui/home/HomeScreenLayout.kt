@@ -93,9 +93,10 @@ fun HomeScreenLayout(
                         // Android splits the 1200dp reading page 62/38 between shelves and quick access. A host that
                         // removes the cap (contentMaxWidth == null) wants the whole pane: the shelves take every extra
                         // pixel and quick access keeps the width it has at the cap, so the shelves reach the content's
-                        // right edge instead of stopping half way across the window.
+                        // right edge instead of stopping half way across the window. 0.34 keeps quick access's three
+                        // columns and leaves the shelves the rest of the pane.
                         val quickActionsWidth = if (contentMaxWidth == null) {
-                            minOf(maxWidth, HomeContentMaxWidth) * 0.38f
+                            minOf(maxWidth, HomeContentMaxWidth) * 0.34f
                         } else null
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                             Box(

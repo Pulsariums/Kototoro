@@ -63,11 +63,15 @@ import kotlin.math.roundToInt
 
 /** Section label above a [SettingsGroup]; Android shows the same label for category titles and its default section. */
 @Composable
-fun SettingsSectionHeader(text: String, modifier: Modifier = Modifier) {
+fun SettingsSectionHeader(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.labelLarge,
+) {
     if (text.isBlank()) return
     Text(
         text = text,
-        style = MaterialTheme.typography.labelLarge,
+        style = style,
         // Same colour as `SettingsPreferenceGroup`'s title: pages built from the shared rows used
         // to show accent-coloured labels next to grey ones on the same screen.
         color = org.skepsun.kototoro.settings.compose.settingsSectionLabelColor(),

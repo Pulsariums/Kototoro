@@ -956,13 +956,20 @@ class DesktopController(
                     continue
                 }
                 // startInstall refuses a second package while one runs, so the loop awaits each row it starts.
+                val errorBefore = mutableState.value.error
                 val job = startInstall(update.extension.packageName, update.extension.name,
                     desktopText("extensions.installed"), DesktopScreen.EXTENSIONS) { progress ->
                     session.applyUpdate(update, progress)
                 }
                 job.join()
                 if (mutableState.value.installedExtensions[update.extension.packageName]
-                        ?.let { it >= update.extension.versionCode } == true) done++ else failures += update.extension.name
+                        ?.let { it >= update.extension.versionCode } == true) {
+                    done++
+                } else {
+                    // startInstall keeps the real reason only in `error`; read it before the next install replaces it.
+                    val reason = mutableState.value.error?.takeIf { it.isNotBlank() && it != errorBefore }
+                    failures += if (reason != null) update.extension.name + ": " + reason.lines().first() else update.extension.name
+                }
             }
             runCatching { session.cleanupArtifacts() }
             val descriptors = sourceDescriptors()
@@ -1245,6 +1252,18 @@ class DesktopController(
             } catch (error: LinkageError) {
                 mutableState.update { it.copy(error = desktopText("error.sourceApiIncompatible", error.message ?: error.javaClass.simpleName)) }
             } catch (error: Exception) {
+                // Install exceptions are written nowhere else, so this file is the only way to see why the
+                // "Update failed" notice appeared.
+                runCatching {
+                    java.io.File(System.getProperty("java.io.tmpdir") ?: ".", "kototoro-extension-install.log")
+                }.getOrNull()?.let { file ->
+                    runCatching {
+                        file.appendText(
+                            "${java.time.Instant.now()} install failed: ${error.javaClass.name}: ${error.message}\n" +
+                                error.stackTraceToString().take(4000) + "\n\n",
+                        )
+                    }
+                }
                 val diagnostic = if (error is SourceRemoteException && error.error.code == SourceErrorCode.RUNTIME_FAILURE) {
                     session.sourceDiagnostics.message(error.requestId)
                 } else null

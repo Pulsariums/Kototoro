@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.core.ui.text.LocalUiStrings
 import org.skepsun.kototoro.core.ui.theme.*
@@ -237,12 +238,14 @@ internal fun desktopCanvasBrush(): Brush = Brush.verticalGradient(listOf(
 
 @Composable
 internal fun DesktopSearchField(value: String, onValueChange: (String) -> Unit, placeholder: String,
-    modifier: Modifier = Modifier, enabled: Boolean = true, tag: String? = null, onCard: Boolean = false) {
+    modifier: Modifier = Modifier, enabled: Boolean = true, tag: String? = null, onCard: Boolean = false,
+    textStyle: TextStyle? = null) {
     val height = LocalInterfaceStyleTokens.current.topBarButtonSize
     val shape = RoundedCornerShape(percent = 50)
     org.skepsun.kototoro.core.ui.settings.SettingsSearchField(
         query = value, onQueryChange = onValueChange, placeholder = placeholder, enabled = enabled,
         modifier = modifier, height = height,
+        textStyle = textStyle ?: MaterialTheme.typography.bodyMedium,
         inputModifier = if (tag != null) Modifier.testTag(tag) else Modifier,
         surface = { bounds, content ->
             if (onCard) DesktopOutlinedControlSurface(bounds, shape) { content() }

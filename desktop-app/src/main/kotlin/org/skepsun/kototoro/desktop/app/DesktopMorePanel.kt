@@ -37,6 +37,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,11 +74,13 @@ import org.skepsun.kototoro.settings.compose.SettingsMaterialIcons
 internal fun DesktopMorePanel(controller: DesktopController, enabled: Boolean, onExitRequest: () -> Unit = {}) {
     val state by controller.state.collectAsState()
     var dialog by remember { mutableStateOf<DesktopMoreDialog?>(null) }
-    var section by remember { mutableStateOf(DesktopMoreSection.CONTENT) }
-    var opened by remember { mutableStateOf<DesktopMoreEntry?>(null) }
+    var section by rememberSaveable { mutableStateOf(DesktopMoreSection.CONTENT) }
+    var opened by rememberSaveable { mutableStateOf<DesktopMoreEntry?>(null) }
     // The levels a page opened inside the entry. The column draws the last one; "‹ back" pops it, so any page that
     // offers a list can keep drilling down without the stack being capped at a fixed depth.
-    var trail by remember { mutableStateOf<List<MoreSubTarget>>(emptyList()) }
+    var trail by rememberSaveable(stateSaver = moreTrailSaver) {
+        mutableStateOf<List<MoreSubTarget>>(emptyList())
+    }
 
     fun closeEntry() {
         opened = null
@@ -809,6 +813,14 @@ private sealed interface MoreSubTarget {
 }
 
 private enum class MoreSubKind { SOURCES }
+
+/** A level is rebuilt from its key and title, the two fields the "‹ back" row and the page identity need. */
+private val moreTrailSaver = listSaver<List<MoreSubTarget>, String>(
+    save = { trail -> trail.flatMap { listOf(it.key, it.title) } },
+    restore = { saved ->
+        saved.chunked(2).map { MoreSubTarget.Source(key = it[0], title = it[1]) }
+    },
+)
 
 /** The categories the wide settings window lists on the left; each one draws its entries on the right. */
 private enum class DesktopMoreSection {

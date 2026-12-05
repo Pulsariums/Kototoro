@@ -19,8 +19,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig
 import org.skepsun.kototoro.core.ui.adaptive.tvFocusable
@@ -66,17 +68,26 @@ fun CompactChoicePill(
     dense: Boolean = false,
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
+    /**
+     * A host that puts the pill beside taller controls (a tab strip, a search field) passes the same height, so the
+     * pill joins that row's vertical rhythm instead of reading as a shrunken copy of the control above it.
+     */
+    height: Dp? = null,
+    /** Same idea for the label: the host's row-title face keeps a pill from looking smaller than the rows below. */
+    textStyle: TextStyle? = null,
     label: @Composable () -> Unit,
 ) {
     val isTv = LocalUiPresentationConfig.current.isTv
     val isSelected = selected
-    val height = if (isTv) 48.dp else if (dense) 28.dp else 32.dp
-    val textStyle = when {
+    val pillHeight = height ?: if (isTv) 48.dp else if (dense) 28.dp else 32.dp
+    val pillTextStyle = textStyle ?: when {
         isTv -> MaterialTheme.typography.titleSmall
         dense -> MaterialTheme.typography.labelSmall
         else -> MaterialTheme.typography.labelMedium
     }
-    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides if (isTv) 48.dp else height + 4.dp) {
+    CompositionLocalProvider(
+        LocalMinimumInteractiveComponentSize provides if (isTv) 48.dp else pillHeight + 4.dp,
+    ) {
         ToggleButton(
             checked = selected,
             onCheckedChange = { onClick() },
@@ -91,11 +102,11 @@ fun CompactChoicePill(
             },
             colors = displayOptionToggleColors(),
             contentPadding = PaddingValues(horizontal = if (dense) 8.dp else 10.dp, vertical = 0.dp),
-            modifier = modifier.height(height).semantics { this.selected = isSelected }
+            modifier = modifier.height(pillHeight).semantics { this.selected = isSelected }
                 .tvFocusable(shape = CircleShape, addFocusTarget = false),
         ) {
             leadingIcon?.let { it(); Spacer(Modifier.width(4.dp)) }
-            ProvideTextStyle(textStyle.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)) {
+            ProvideTextStyle(pillTextStyle.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)) {
                 label()
             }
             trailingIcon?.let { Spacer(Modifier.width(4.dp)); it() }

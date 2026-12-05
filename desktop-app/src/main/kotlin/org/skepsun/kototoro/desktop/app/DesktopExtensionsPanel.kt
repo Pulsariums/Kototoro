@@ -57,6 +57,7 @@ import org.skepsun.kototoro.core.ui.settings.SettingsSectionHeader
 import org.skepsun.kototoro.core.ui.settings.SettingsSplitSwitchRow
 import org.skepsun.kototoro.core.ui.settings.SettingsSwitchRow
 import org.skepsun.kototoro.core.ui.settings.SettingsValueRow
+import org.skepsun.kototoro.core.ui.theme.LocalInterfaceStyleTokens
 import org.skepsun.kototoro.settings.compose.SettingsMaterialIcons
 
 /** The Android source/repository/package structure, using the same CMP tabs and repository cards. */
@@ -131,6 +132,9 @@ internal fun DesktopExtensionsPanel(
                     selectedTab = tab,
                     onTabClick = { tab = it },
                     wrap = inline,
+                    // The rows under the strip are set in bodyLarge; the tabs take the same face instead of keeping
+                    // the strip's 12sp label, which made the whole top row read at a different scale than the page.
+                    labelStyle = MaterialTheme.typography.bodyLarge,
                 )
             }
             // Android keeps this in the top bar's overflow menu, reachable from every tab; same here, next to 添加.
@@ -148,13 +152,13 @@ internal fun DesktopExtensionsPanel(
             1 -> DesktopExtensionRepositories(controller, state, importedRepositories, enabled, { adding = true })
             2 -> Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CompactChoicePill(
+                    ExtensionsFilterPill(
                         selected = !available,
                         onClick = { available = false },
                         label = { Text(desktopText("extensions.installed")) },
                         modifier = Modifier.testTag("extensions-installed-tab"),
                     )
-                    CompactChoicePill(
+                    ExtensionsFilterPill(
                         selected = available,
                         onClick = { available = true },
                         label = { Text(desktopText("extensions.available")) },
@@ -198,6 +202,30 @@ internal fun DesktopExtensionsPanel(
     )
 }
 
+/**
+ * The page's one choice-pill size. The tab strip and the search field are drawn at the top-bar height, so every
+ * filter pill on this page takes the same height and the same row-title face (16sp); the shared
+ * [CompactChoicePill] defaults (32dp / 12sp) stay untouched for the browsing rails that rely on them.
+ */
+@Composable
+private fun ExtensionsFilterPill(
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    label: @Composable () -> Unit,
+) {
+    CompactChoicePill(
+        selected = selected,
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        height = LocalInterfaceStyleTokens.current.topBarButtonSize,
+        textStyle = MaterialTheme.typography.bodyLarge,
+        label = label,
+    )
+}
+
 /** Android's per-row stage line; the percentage appears only when the server declared the download's length. */
 private fun installSummary(install: DesktopExtensionInstall): String {
     val stage = when (install.phase) {
@@ -238,7 +266,7 @@ private fun ExtensionCatalog(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item(key = "all") {
-                CompactChoicePill(
+                ExtensionsFilterPill(
                     selected = filter == null,
                     onClick = { controller.selectExtensionCatalog(null) },
                     label = { Text(AndroidStrings["all"]) },
@@ -248,7 +276,7 @@ private fun ExtensionCatalog(
             }
             items(state.repositories, key = { it.indexUrl }) { repository ->
                 val selected = filter?.repository?.indexUrl == repository.indexUrl
-                CompactChoicePill(
+                ExtensionsFilterPill(
                     selected = selected,
                     onClick = { controller.selectExtensionCatalog(if (selected) null else repository) },
                     label = { Text(repository.name) },
@@ -344,7 +372,6 @@ private fun CatalogExtensionRow(
             ?.let { all -> all.take(6).joinToString { "${it.name} (${it.language})" } +
                 if (all.size > 6) " +${all.size - 6}" else "" }
             ?: desktopText("extensions.sourcesAfterInstall"),
-        verticalPadding = 10.dp,
     ) {
         if (install != null) {
             // Android draws the same determinate bar when it knows the size, and an indeterminate
@@ -476,7 +503,6 @@ private fun InstalledExtensions(
                                 " · " + desktopText("extensions.updateAvailable", it.extension.versionName)
                             } ?: ""
                             )),
-                        verticalPadding = 6.dp,
                     ) {
                         // Android expands the package header itself; the row here also owns update/uninstall buttons,
                         // so its sources hang off a button with the count they would reveal.
@@ -684,7 +710,7 @@ private fun ManagedSources(
             verticalArrangement = Arrangement.spacedBy(4.dp),
             itemVerticalAlignment = Alignment.CenterVertically) {
             DesktopSourceEnabledFilter.entries.forEach { option ->
-                CompactChoicePill(
+                ExtensionsFilterPill(
                     selected = option == filter,
                     onClick = { filter = option },
                     label = { Text(AndroidStrings[option.stringName()]) },
@@ -701,7 +727,8 @@ private fun ManagedSources(
             }
             if (selecting) {
                 Text(AndroidStrings.format("selected_count", selected.size),
-                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    // The page's secondary tier: a counter sitting among 16sp controls, not a badge of its own.
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.testTag("source-selection-count"))
             } else {
                 TextButton({ pendingBatch = true },
@@ -1036,7 +1063,7 @@ private fun <T> FacetMenu(
     if (values.size < 2 && selected.isEmpty()) return
     var open by remember { mutableStateOf(false) }
     Box {
-        CompactChoicePill(
+        ExtensionsFilterPill(
             selected = selected.isNotEmpty(),
             onClick = { open = true },
             label = { Text(if (selected.isEmpty()) title else "$title · ${selected.size}") },

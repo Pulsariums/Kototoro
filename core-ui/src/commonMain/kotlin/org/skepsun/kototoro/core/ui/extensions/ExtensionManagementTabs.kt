@@ -23,6 +23,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -49,6 +50,11 @@ fun ExtensionManagementTabs(
      * edge, instead of clipping the trailing label inside the capsule. Phones keep the scrolling strip.
      */
     wrap: Boolean = false,
+    /**
+     * The host's label face. A page that sets its rows in [MaterialTheme.typography.bodyLarge] passes the same style,
+     * so the tabs do not read as a smaller control than the content under them; phones keep [labelMedium].
+     */
+    labelStyle: TextStyle = MaterialTheme.typography.labelMedium,
 ) {
     val scrollState = rememberScrollState()
     val bringIntoViewRequesters = remember(tabs.size) {
@@ -98,6 +104,7 @@ fun ExtensionManagementTabs(
                         bringIntoViewRequester = bringIntoViewRequesters.getOrElse(index) { BringIntoViewRequester() },
                         focusRequester = tabFocusRequesters[index],
                         tabFocusRequesters = tabFocusRequesters,
+                        labelStyle = labelStyle,
                         modifier = Modifier.padding(3.dp),
                     )
                 }
@@ -135,6 +142,7 @@ fun ExtensionManagementTabs(
                         bringIntoViewRequester = bringIntoViewRequesters.getOrElse(index) { BringIntoViewRequester() },
                         focusRequester = tabFocusRequesters[index],
                         tabFocusRequesters = tabFocusRequesters,
+                        labelStyle = labelStyle,
                     )
                 }
             }
@@ -155,6 +163,7 @@ private fun ExtensionManagementTabItem(
     bringIntoViewRequester: BringIntoViewRequester,
     focusRequester: FocusRequester,
     tabFocusRequesters: List<FocusRequester>,
+    labelStyle: TextStyle = MaterialTheme.typography.labelMedium,
     modifier: Modifier = Modifier,
 ) {
     val activeSurface = MaterialTheme.colorScheme.surface
@@ -228,7 +237,7 @@ private fun ExtensionManagementTabItem(
                         label.replace(Regex("\\s*[(\uFF08]\\s*${tab.count}\\s*[)\uFF09]"), "")
                     }
                 },
-                style = MaterialTheme.typography.labelMedium,
+                style = labelStyle,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 color = animatedTextColor,
                 maxLines = 1,

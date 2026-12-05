@@ -147,46 +147,46 @@ internal fun DesktopExtensionsPanel(
             }
         }
         CompositionLocalProvider(LocalSettingsRowSummaryStyle provides MaterialTheme.typography.bodyMedium) {
-        when (tab) {
-            0 -> ManagedSources(controller, state, enabled, collapsedSourcePackages, { packageId ->
-                collapsedSourcePackages = if (packageId in collapsedSourcePackages) collapsedSourcePackages - packageId
-                else collapsedSourcePackages + packageId
-            }, onOpenSource)
-            1 -> DesktopExtensionRepositories(controller, state, importedRepositories, enabled, { adding = true })
-            2 -> Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ExtensionsFilterPill(
-                        selected = !available,
-                        onClick = { available = false },
-                        label = { Text(desktopText("extensions.installed")) },
-                        modifier = Modifier.testTag("extensions-installed-tab"),
-                    )
-                    ExtensionsFilterPill(
-                        selected = available,
-                        onClick = { available = true },
-                        label = { Text(desktopText("extensions.available")) },
-                        modifier = Modifier.testTag("extensions-available-tab"),
-                    )
-                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                    TextButton({ controller.checkExtensionUpdates() }, enabled = enabled,
-                        modifier = Modifier.testTag("extension-check-updates")) { Text(desktopText("extensions.checkUpdates")) }
-                    if (state.extensionUpdates.isNotEmpty()) {
-                        Button({ controller.applyUpdates() }, enabled = enabled,
-                            modifier = Modifier.testTag("extension-update-all")) {
-                            Text(desktopText("extensions.updateAll", state.extensionUpdates.size))
+            when (tab) {
+                0 -> ManagedSources(controller, state, enabled, collapsedSourcePackages, { packageId ->
+                    collapsedSourcePackages = if (packageId in collapsedSourcePackages) collapsedSourcePackages - packageId
+                    else collapsedSourcePackages + packageId
+                }, onOpenSource)
+                1 -> DesktopExtensionRepositories(controller, state, importedRepositories, enabled, { adding = true })
+                2 -> Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ExtensionsFilterPill(
+                            selected = !available,
+                            onClick = { available = false },
+                            label = { Text(desktopText("extensions.installed")) },
+                            modifier = Modifier.testTag("extensions-installed-tab"),
+                        )
+                        ExtensionsFilterPill(
+                            selected = available,
+                            onClick = { available = true },
+                            label = { Text(desktopText("extensions.available")) },
+                            modifier = Modifier.testTag("extensions-available-tab"),
+                        )
+                        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                        TextButton({ controller.checkExtensionUpdates() }, enabled = enabled,
+                            modifier = Modifier.testTag("extension-check-updates")) { Text(desktopText("extensions.checkUpdates")) }
+                        if (state.extensionUpdates.isNotEmpty()) {
+                            Button({ controller.applyUpdates() }, enabled = enabled,
+                                modifier = Modifier.testTag("extension-update-all")) {
+                                Text(desktopText("extensions.updateAll", state.extensionUpdates.size))
+                            }
                         }
                     }
+                    if (available) {
+                        ExtensionCatalog(controller, state, query, { query = it }, enabled, { tab = 1 },
+                            Modifier.weight(1f))
+                    } else {
+                        InstalledExtensions(controller, state, enabled, { tab = 1 },
+                            Modifier.weight(1f), onOpenSource)
+                    }
                 }
-                if (available) {
-                    ExtensionCatalog(controller, state, query, { query = it }, enabled, { tab = 1 },
-                        Modifier.weight(1f))
-                } else {
-                    InstalledExtensions(controller, state, enabled, { tab = 1 },
-                        Modifier.weight(1f), onOpenSource)
-                }
+                3 -> DesktopSourceGroupsTab(controller, Modifier.weight(1f))
             }
-            3 -> DesktopSourceGroupsTab(controller, Modifier.weight(1f))
-        }
         }
     }
     state.installPrompt?.let { request ->

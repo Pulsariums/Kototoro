@@ -563,6 +563,58 @@ private fun InstalledExtensions(
 private val SourceRowIndent = 24.dp
 
 /**
+ * One source row of the unified list: the label opens the source's settings, the switch only enables it, and a JSON
+ * source keeps its remove button on the same line.
+ *
+ * The host cell owns the horizontal weight instead of the split row: [SettingsSplitSwitchRow] wraps its content in the
+ * settings tile's column, so a weight passed to it is read there as a *vertical* weight. That column is measured with an
+ * unbounded height inside the list's scroll, where a weighted child resolves to zero height — every source row then laid
+ * out invisibly under its package header.
+ */
+@Composable
+internal fun ManagedSourceSwitchRow(
+    title: String,
+    summary: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    onClick: () -> Unit,
+    testTag: String,
+    switchTag: String,
+    indented: Boolean = true,
+    jsonSourceId: String? = null,
+    onRemoveJson: (String) -> Unit = {},
+) {
+    Row(
+        Modifier.fillMaxWidth().then(if (indented) Modifier.padding(start = SourceRowIndent) else Modifier),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.weight(1f)) {
+            SettingsSplitSwitchRow(
+                title = title,
+                summary = summary,
+                checked = checked,
+                enabled = enabled,
+                onCheckedChange = onCheckedChange,
+                onClick = onClick,
+                modifier = Modifier,
+                testTag = testTag,
+                switchTag = switchTag,
+            )
+        }
+        if (jsonSourceId != null) {
+            IconButton({ onRemoveJson(jsonSourceId) },
+                enabled = enabled, modifier = Modifier.testTag("json-source-remove:$jsonSourceId")) {
+                androidx.compose.material3.Icon(
+                    org.skepsun.kototoro.reader.ui.compose.design.ReaderPanelIcons.Delete,
+                    contentDescription = desktopText("jsonSources.remove"),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/**
  * Android's unified source list, reduced to what Windows can honour: one switch per source, the enabled/disabled
  * filter and the "apply to everything in the current filter" buttons. A disabled source stays installed (its works,
  * downloads and preference store are untouched) and simply leaves browsing, search, the source filters,
@@ -814,28 +866,22 @@ private fun ManagedSources(
                                     Checkbox(checked = isSelected, onCheckedChange = null, enabled = enabled)
                                 }
                             } else {
-                                Row(Modifier.fillMaxWidth().then(indent), verticalAlignment = Alignment.CenterVertically) {
-                                    SettingsSplitSwitchRow(
-                                        title = listing.displayName,
-                                        summary = summary,
-                                        checked = name !in state.disabledSources,
-                                        enabled = enabled && name !in state.lockedSources,
-                                        onCheckedChange = { controller.setSourceEnabled(name, it) },
-                                        onClick = { if (onOpenSource != null) onOpenSource(name) else controller.sourceSettings(name) },
-                                        modifier = Modifier.weight(1f),
-                                        testTag = "source-settings:$name",
-                                        switchTag = "source-enabled:$name",
-                                    )
-                                    state.jsonSources.firstOrNull { it.id == name }?.let { source ->
-                                        org.skepsun.kototoro.core.ui.buttons.IconButton({ controller.removeJsonSource(source.id) },
-                                            enabled = enabled, modifier = Modifier.testTag("json-source-remove:${source.id}")) {
-                                            androidx.compose.material3.Icon(
-                                                org.skepsun.kototoro.reader.ui.compose.design.ReaderPanelIcons.Delete,
-                                                contentDescription = desktopText("jsonSources.remove"),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                    }
-                                }
+                                ManagedSourceSwitchRow(
+                                    title = listing.displayName,
+                                    summary = summary,
+                                    checked = name !in state.disabledSources,
+                                    enabled = enabled && name !in state.lockedSources,
+                                    onCheckedChange = { controller.setSourceEnabled(name, it) },
+                                    onClick = {
+                                        if (onOpenSource != null) onOpenSource(name)
+                                        else controller.sourceSettings(name)
+                                    },
+                                    testTag = "source-settings:$name",
+                                    switchTag = "source-enabled:$name",
+                                    indented = row.packageId != null,
+                                    jsonSourceId = state.jsonSources.firstOrNull { it.id == name }?.id,
+                                    onRemoveJson = { controller.removeJsonSource(it) },
+                                )
                             }
                         }
                     }

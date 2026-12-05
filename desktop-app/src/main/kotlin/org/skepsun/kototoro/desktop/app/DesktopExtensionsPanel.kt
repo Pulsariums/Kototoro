@@ -146,7 +146,7 @@ internal fun DesktopExtensionsPanel(
                 Text(desktopText("extensions.add"))
             }
         }
-        CompositionLocalProvider(LocalSettingsRowSummaryStyle provides MaterialTheme.typography.bodyMedium) {
+        CompositionLocalProvider(LocalSettingsRowSummaryStyle provides MaterialTheme.typography.bodyLarge) {
             when (tab) {
                 0 -> ManagedSources(controller, state, enabled, collapsedSourcePackages, { packageId ->
                     collapsedSourcePackages = if (packageId in collapsedSourcePackages) collapsedSourcePackages - packageId
@@ -260,6 +260,7 @@ private fun ExtensionCatalog(
                 else desktopText("extensions.catalogCount", filter?.repository?.name ?: AndroidStrings["all"],
                     catalogs.sumOf { it.extensions.size }),
                 Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyLarge,
             )
             TextButton({ controller.refreshExtensionCatalog() }, enabled = enabled,
                 modifier = Modifier.testTag("packages-refresh")) { Text(desktopText("common.refresh")) }
@@ -444,7 +445,7 @@ private fun InstalledExtensions(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             SettingsSectionHeader(desktopText("extensions.installedCount", state.installedEntries.size),
-                Modifier.weight(1f))
+                Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
             TextButton({ controller.refreshExtensionCatalog() }, enabled = enabled,
                 modifier = Modifier.testTag("packages-refresh")) { Text(desktopText("common.refresh")) }
         }
@@ -735,7 +736,7 @@ private fun ManagedSources(
             if (selecting) {
                 Text(AndroidStrings.format("selected_count", selected.size),
                     // The page's secondary tier: a counter sitting among 16sp controls, not a badge of its own.
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.testTag("source-selection-count"))
             } else {
                 TextButton({ pendingBatch = true },

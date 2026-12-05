@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +51,7 @@ import org.skepsun.kototoro.desktop.runtime.DesktopInstallPhase
 import org.skepsun.kototoro.desktop.runtime.DesktopRepositoryCatalog
 import org.skepsun.kototoro.extensions.repo.ExtensionStoreIndex
 import org.skepsun.kototoro.core.ui.settings.SettingsActionRow
+import org.skepsun.kototoro.core.ui.settings.LocalSettingsRowSummaryStyle
 import org.skepsun.kototoro.core.ui.settings.SettingsGroup
 import org.skepsun.kototoro.core.ui.settings.SettingsInfoRow
 import org.skepsun.kototoro.core.ui.settings.SettingsRowDivider
@@ -144,6 +146,7 @@ internal fun DesktopExtensionsPanel(
                 Text(desktopText("extensions.add"))
             }
         }
+        CompositionLocalProvider(LocalSettingsRowSummaryStyle provides MaterialTheme.typography.bodyMedium) {
         when (tab) {
             0 -> ManagedSources(controller, state, enabled, collapsedSourcePackages, { packageId ->
                 collapsedSourcePackages = if (packageId in collapsedSourcePackages) collapsedSourcePackages - packageId
@@ -183,6 +186,7 @@ internal fun DesktopExtensionsPanel(
                 }
             }
             3 -> DesktopSourceGroupsTab(controller, Modifier.weight(1f))
+        }
         }
     }
     state.installPrompt?.let { request ->
@@ -286,7 +290,8 @@ private fun ExtensionCatalog(
             }
         }
         DesktopSearchField(query, onQueryChange, desktopText("extensions.search"),
-            modifier = Modifier.fillMaxWidth(), enabled = catalogs.isNotEmpty(), tag = "extension-search")
+            modifier = Modifier.fillMaxWidth(), enabled = catalogs.isNotEmpty(), tag = "extension-search",
+            textStyle = MaterialTheme.typography.bodyLarge)
         SettingsGroup(Modifier.weight(1f)) {
             val extensions = catalogs.flatMap { catalog -> catalog.extensions.map { catalog to it } }.filter { (_, extension) ->
                 query.isBlank() || extension.name.contains(query, true) ||
@@ -444,7 +449,8 @@ private fun InstalledExtensions(
                 modifier = Modifier.testTag("packages-refresh")) { Text(desktopText("common.refresh")) }
         }
         DesktopSearchField(query, { query = it }, desktopText("extensions.search"),
-            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp), tag = "installed-extension-search")
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp), tag = "installed-extension-search",
+            textStyle = MaterialTheme.typography.bodyLarge)
         SettingsGroup {
             SettingsSwitchRow(
                 title = desktopText("extensions.autoUpdate"),
@@ -701,7 +707,8 @@ private fun ManagedSources(
     }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         DesktopSearchField(query, { query = it }, desktopText("sourceList.search"),
-            modifier = Modifier.fillMaxWidth(), tag = "source-list-query")
+            modifier = Modifier.fillMaxWidth(), tag = "source-list-query",
+            textStyle = MaterialTheme.typography.bodyLarge)
         // Filtering and bulk controls share one toolbar; the source list owns the remaining viewport. The flow wraps
         // the trailing bulk actions onto a second line when the details pane is narrow (the inline More pane), so the
         // enable/disable all pair is never clipped at the right edge.

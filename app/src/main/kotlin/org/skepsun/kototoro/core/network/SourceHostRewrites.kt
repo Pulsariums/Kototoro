@@ -70,6 +70,23 @@ class SourceHostRewriteInterceptor : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         val rewritten = SourceHostRewrites.rewrite(request.url) ?: return chain.proceed(request)
-        return chain.proceed(request.newBuilder().url(rewritten).build())
+        val builder = request.newBuilder().url(rewritten)
+        for (name in listOf("Referer", "Origin")) {
+            val v = request.header(name) ?: continue
+            val parsed = v.toHttpUrlOrNull() ?: continue
+            if (parsed.host.equals(request.url.host, ignoreCase = true)) {
+                val moved = SourceHostRewrites.rewrite(parsed) ?: continue
+                builder.header(
+                    name,
+                    if (name == "Origin") {
+                        "${moved.scheme}://${moved.host}" +
+                            (if (moved.port != HttpUrl.defaultPort(moved.scheme)) ":${moved.port}" else "")
+                    } else {
+                        moved.toString()
+                    },
+                )
+            }
+        }
+        return chain.proceed(builder.build())
     }
 }

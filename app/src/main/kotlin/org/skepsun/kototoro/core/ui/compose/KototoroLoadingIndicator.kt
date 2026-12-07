@@ -57,10 +57,8 @@ private val PullRefreshThreshold = 80.dp
 /**
  * How long the expressive morph indicator may animate inside one refresh.
  *
- * The morph indicator rebuilds its path from a fresh cubic list every frame; on a long refresh
- * that per-frame allocation walks a 512 MB heap into `OutOfMemoryError` inside
- * `ShapeUtilKt.toPath` (see reports/crash-oom-loading-indicator.md). The morph look stays for the
- * opening window, then the app's own indicator continues in the same slot so long work is safe.
+ * The morph indicator allocates a fresh path every frame, so it is swapped for the app's own
+ * indicator after this window to keep long refreshes cheap.
  */
 private const val ExpressiveIndicatorWindowMillis = 2_500L
 

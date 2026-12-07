@@ -35,7 +35,7 @@ object MihonRequestContext {
         onSourceRegistered?.let { install -> runCatching { install(source) } }
         val adapter = source as? TachiyomiXSourceAdapter ?: return
         val declaredHost = MihonSourceAddressOverride.originalAddress(source)?.toHttpUrlOrNull()?.host?.lowercase()
-        // Keep the declared host mapped as well: an address override changes baseUrl, not the site
+        // Register the declared host as well: an address override changes baseUrl, not the site
         // the extension was written for, and legacy host lookups still expect that host.
         val effectiveHost = adapter.baseUrlOrNull?.toHttpUrlOrNull()?.host?.lowercase()
         declaredHost?.let { registeredSources[it] = source }

@@ -33,14 +33,14 @@ import kotlin.coroutines.cancellation.CancellationException
  * surfaced immediately instead of doubling the wait inside the surrounding withTimeout.
  */
 internal fun shouldTryNextCandidate(error: Throwable): Boolean {
- if (error is HttpException) {
-  return error.code == 403 || error.code >= 500
- }
- val chain = generateSequence(error) { it.cause }.take(16).toList()
- if (chain.any { it is SocketTimeoutException || it is InterruptedIOException }) {
-  return false
- }
- return chain.any { it is IOException }
+    if (error is HttpException) {
+        return error.code == 403 || error.code >= 500
+    }
+    val chain = generateSequence(error) { it.cause }.take(16).toList()
+    if (chain.any { it is SocketTimeoutException || it is InterruptedIOException }) {
+        return false
+    }
+    return chain.any { it is IOException }
 }
 
 private fun String.isUniversalLanguageLabel(): Boolean = when (trim().lowercase()) {

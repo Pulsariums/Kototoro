@@ -51,8 +51,6 @@ internal object MihonSourceAddressOverride {
     private class Applied(val original: String?) {
         /** Writable `baseUrl` backing field, when the extension declares one. */
         var field: Field? = null
-        /** Host whose requests [SourceHostRewrites] currently redirects, for cleanup on reset. */
-        var mappedHost: String? = null
     }
 
     private val states = WeakHashMap<Any, Applied>()
@@ -116,7 +114,7 @@ internal object MihonSourceAddressOverride {
         }
     }
 
-    /** Drops every rewrite a removed source installed; its name leaves the map with it. */
+    /** Drops the rewrite a removed source installed; its name leaves the map with it. */
     fun forget(source: ContentSource) {
         SourceHostRewrites.clear(source.name)
     }

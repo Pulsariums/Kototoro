@@ -98,11 +98,9 @@ internal object MihonSourceAddressOverride {
                 }
             }
             val originalHost = original.toHttpUrlOrNull()?.host
-            state.mappedHost?.let { SourceHostRewrites.set(it, null) }
-            state.mappedHost = null
+            SourceHostRewrites.clear(source.name)
             if (resolved != null) {
-                SourceHostRewrites.set(originalHost, originOf(resolved))
-                state.mappedHost = originalHost
+                SourceHostRewrites.set(source.name, originalHost, originOf(resolved))
             }
         }
     }

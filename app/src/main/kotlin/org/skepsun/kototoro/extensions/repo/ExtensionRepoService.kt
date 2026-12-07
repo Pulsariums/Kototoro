@@ -19,9 +19,29 @@ import org.skepsun.kototoro.core.network.ContentHttpClient
 import org.skepsun.kototoro.core.prefs.GitHubMirrorCatalog
 import org.skepsun.kototoro.mihon.MihonExtensionLoader
 import org.skepsun.kototoro.aniyomi.AniyomiExtensionLoader
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.cancellation.CancellationException
+
+/**
+ * Decides whether a failed fetch is worth retrying against the next mirror candidate.
+ *
+ * Client errors (404) and timeouts mean the next candidate would not help, so they are
+ * surfaced immediately instead of doubling the wait inside the surrounding withTimeout.
+ */
+internal fun shouldTryNextCandidate(error: Throwable): Boolean {
+ if (error is HttpException) {
+  return error.code == 403 || error.code >= 500
+ }
+ val chain = generateSequence(error) { it.cause }.take(16).toList()
+ if (chain.any { it is SocketTimeoutException || it is InterruptedIOException }) {
+  return false
+ }
+ return chain.any { it is IOException }
+}
 
 private fun String.isUniversalLanguageLabel(): Boolean = when (trim().lowercase()) {
     "",

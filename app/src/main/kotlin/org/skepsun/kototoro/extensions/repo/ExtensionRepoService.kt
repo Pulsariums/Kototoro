@@ -85,7 +85,10 @@ class ExtensionRepoService @Inject constructor(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
-                lastError = error
+                if (!shouldTryNextCandidate(error)) {
+    throw error
+   }
+   lastError = error
                 Log.w(TAG, "fetchWithMirrorFallback:failed url=$candidate message=${error.message}")
             }
         }

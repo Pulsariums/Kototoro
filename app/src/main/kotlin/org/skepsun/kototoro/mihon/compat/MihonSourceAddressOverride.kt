@@ -112,9 +112,13 @@ internal object MihonSourceAddressOverride {
             val state = states[instance] ?: return
             val original = state.original ?: return
             state.field?.let { field -> runCatching { field.set(instance, original) } }
-            state.mappedHost?.let { SourceHostRewrites.set(it, null) }
-            state.mappedHost = null
+            SourceHostRewrites.clear(source.name)
         }
+    }
+
+    /** Drops every rewrite a removed source installed; its name leaves the map with it. */
+    fun forget(source: ContentSource) {
+        SourceHostRewrites.clear(source.name)
     }
 
     /**

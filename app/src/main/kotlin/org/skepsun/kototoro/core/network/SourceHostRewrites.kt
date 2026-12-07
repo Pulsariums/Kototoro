@@ -22,18 +22,28 @@ object SourceHostRewrites {
     var installed: Boolean = false
         internal set
 
-    private val targets = ConcurrentHashMap<String, String>()
+    private class Entry(val host: String, val target: String, val seq: Long)
+
+    private val entries = ConcurrentHashMap<String, Entry>()
+    private val counter = java.util.concurrent.atomic.AtomicLong()
 
     /** `scheme://host[:port]` that requests for [host] are sent to, or null for the declared host. */
-    fun target(host: String): String? = targets[host.lowercase()]
+    fun target(host: String): String? =
+        entries.values.filter { it.host == host.lowercase() }.maxByOrNull { it.seq }?.target
 
-    fun set(host: String?, target: String?) {
+    fun set(owner: String, host: String?, target: String?) {
         if (host.isNullOrBlank()) return
         if (target == null) {
-            targets.remove(host.lowercase())
+            entries.remove(owner)
         } else if (target.toHttpUrlOrNull()?.scheme == "https") {
-            targets[host.lowercase()] = target
+            entries[owner] = Entry(host.lowercase(), target, counter.incrementAndGet())
         }
+    }
+
+    fun set(host: String?, target: String?) = set(host ?: "", host, target)
+
+    fun clear(owner: String) {
+        entries.remove(owner)
     }
 
     /** [url] with its origin replaced when its host has an override; null when nothing changes. */

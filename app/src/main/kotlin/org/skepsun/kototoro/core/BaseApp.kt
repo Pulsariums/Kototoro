@@ -164,7 +164,9 @@ open class BaseApp : App(), Configuration.Provider, SingletonImageLoader.Factory
             }
         }
         // The extension scan unpacks every installed bundle and is the single heaviest step of startup;
-        // keep it off the first frame and start it once the first screen is actually shown.
+        // keep it off the first frame and start it once the first screen is actually shown. A start
+        // without any screen (WorkManager SuggestionsWorker) never receives ON_RESUME, so the wait is
+        // capped at 5 seconds and the scan runs anyway.
         processLifecycleScope.launch(Dispatchers.IO) {
             withTimeoutOrNull(5_000) {
                 suspendCancellableCoroutine<Unit> { cont ->

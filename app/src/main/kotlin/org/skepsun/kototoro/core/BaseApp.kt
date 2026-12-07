@@ -171,13 +171,14 @@ open class BaseApp : App(), Configuration.Provider, SingletonImageLoader.Factory
             withTimeoutOrNull(5_000) {
                 suspendCancellableCoroutine<Unit> { cont ->
                     val observer = object : DefaultLifecycleObserver {
-                    override fun onResume(owner: LifecycleOwner) {
-                        owner.lifecycle.removeObserver(this)
-                        if (cont.isActive) cont.resume(Unit)
+                        override fun onResume(owner: LifecycleOwner) {
+                            owner.lifecycle.removeObserver(this)
+                            if (cont.isActive) cont.resume(Unit)
+                        }
                     }
+                    ProcessLifecycleOwner.get().lifecycle.addObserver(observer)
+                    cont.invokeOnCancellation { ProcessLifecycleOwner.get().lifecycle.removeObserver(observer) }
                 }
-                ProcessLifecycleOwner.get().lifecycle.addObserver(observer)
-                cont.invokeOnCancellation { ProcessLifecycleOwner.get().lifecycle.removeObserver(observer) }
             }
             try {
                 org.skepsun.kototoro.core.extensions.GlobalExtensionManager.initialize(this@BaseApp)

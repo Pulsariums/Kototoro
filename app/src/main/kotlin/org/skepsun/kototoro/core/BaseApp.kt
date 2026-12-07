@@ -166,8 +166,9 @@ open class BaseApp : App(), Configuration.Provider, SingletonImageLoader.Factory
         // The extension scan unpacks every installed bundle and is the single heaviest step of startup;
         // keep it off the first frame and start it once the first screen is actually shown.
         processLifecycleScope.launch(Dispatchers.IO) {
-            suspendCancellableCoroutine<Unit> { cont ->
-                val observer = object : DefaultLifecycleObserver {
+            withTimeoutOrNull(5_000) {
+                suspendCancellableCoroutine<Unit> { cont ->
+                    val observer = object : DefaultLifecycleObserver {
                     override fun onResume(owner: LifecycleOwner) {
                         owner.lifecycle.removeObserver(this)
                         if (cont.isActive) cont.resume(Unit)
